@@ -1,0 +1,19 @@
+# Only what is listed here goes into git. Everything else stays on your own computer: the books
+# (scripts/get-books.sh downloads them), virtual machine disks and SSH keys (vm/), build logs
+# (logs/, blfs/logs/) and private notes.
+/*
+!/.gitignore
+!/.github/
+!/CLAUDE.md
+!/LICENSE.md
+!/LICENSES/
+!/README.md
+!/books.sha256
+!/build/
+!/scripts/
+!/blfs/
+/blfs/*
+!/blfs/build/
+!/blfs/build2/
+!/blfs/driver/
+__pycache__/

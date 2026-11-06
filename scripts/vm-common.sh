@@ -1,0 +1,35 @@
+# Shared settings for the scripts that drive the builder VM. Source this file.
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VM="$ROOT/vm"
+SSH_PORT=2260
+SSH_OPTS=(-F /dev/null -i "$VM/ssh/id_ed25519" -p "$SSH_PORT"
+          -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+          -o ConnectTimeout=5 -o ServerAliveInterval=30
+          -o IdentitiesOnly=yes -o IdentityAgent=none)
+vm_ssh() { ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@"; }
+# Which build the build-*.sh helpers work with:
+#   BUILD=lfs    the main book, in the builder VM (the default);
+#   BUILD=blfs   BLFS stage 1, in the builder VM, through chroot;
+#   BUILD=blfs2  BLFS stage 2, inside the booted LFS system itself (scripts/lfs-start.sh).
+# BUILD_LOCAL: the plan here; BUILD_REMOTE: where it runs; BUILD_DRIVER: the driver put next to
+# it (the LFS plan has its own); BUILD_LOGS: where build-logs.sh copies the logs back.
+BUILD=${BUILD:-lfs}
+case "$BUILD" in
+  lfs)   BUILD_LOCAL="$ROOT/build";       BUILD_REMOTE=/opt/lfs-build;         BUILD_HOST=builder
+         BUILD_DRIVER=;                   BUILD_LOGS="$ROOT/logs/build" ;;
+  blfs)  BUILD_LOCAL="$ROOT/blfs/build";  BUILD_REMOTE=/opt/blfs-build;        BUILD_HOST=builder
+         BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build" ;;
+  blfs2) BUILD_LOCAL="$ROOT/blfs/build2"; BUILD_REMOTE=/home/lfs/blfs-build2; BUILD_HOST=lfs
+         BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build2" ;;
+  *) echo "BUILD must be lfs, blfs or blfs2, not '$BUILD'" >&2; exit 1 ;;
+esac
+# The finished LFS system while it runs on its own (scripts/run-lfs.sh): SSH as user lfs, with a key.
+LFS_SSH_PORT=2261
+LFS_SSH_OPTS=(-F /dev/null -i "$VM/ssh/lfs_ed25519" -p "$LFS_SSH_PORT"
+              -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
+              -o ConnectTimeout=5 -o IdentitiesOnly=yes -o IdentityAgent=none)
+lfs_ssh() { ssh "${LFS_SSH_OPTS[@]}" lfs@127.0.0.1 "$@"; }
+# The password of user lfs (gen_blfs.py, USER_PASSWORD), for sudo.
+LFS_PASSWORD=lfs
+# SSH to wherever the chosen build runs.
+build_ssh() { if [ "$BUILD_HOST" = lfs ]; then lfs_ssh "$@"; else vm_ssh "$@"; fi; }
