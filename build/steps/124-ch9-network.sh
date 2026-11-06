@@ -1,0 +1,22 @@
+systemctl disable systemd-networkd-wait-online
+cat > /etc/systemd/network/10-eth-dhcp.network << "EOF"
+[Match]
+Name=en*
+
+[Network]
+DHCP=ipv4
+
+[DHCPv4]
+UseDomains=true
+EOF
+echo "lfs" > /etc/hostname
+cat > /etc/hosts << "EOF"
+# Begin /etc/hosts
+
+127.0.0.1 localhost lfs
+::1       localhost ip6-localhost ip6-loopback
+ff02::1   ip6-allnodes
+ff02::2   ip6-allrouters
+
+# End /etc/hosts
+EOF
