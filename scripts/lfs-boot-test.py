@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Boots the finished LFS disk with no window and checks it through the serial port.
+
+Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw]
+  --blfs  also check what BLFS stage 1 added: certificates, https downloads, sudo, and SSH
+          logins from this laptop. The serial log then goes to blfs/logs/boot-serial.log.
+  --fw    the same, and also the firewall of BLFS stage 2: a test server inside the system must
+          answer there, but not to this laptop, and the firewall must log the attempt.
+          The serial log then goes to blfs/logs/boot-serial-stage2.log.
+Prints what the system answers. Exit code 0 means every required check passed.
+"""
+import atexit
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VM = os.path.join(ROOT, 'vm')
+RUN = os.environ.get('XDG_RUNTIME_DIR', '/tmp') + '/lfs-test'
+os.makedirs(RUN, exist_ok=True)
+SERIAL = RUN + '/serial.sock'
+MONITOR = RUN + '/monitor.sock'
+for path in (SERIAL, MONITOR):
+    if os.path.exists(path):
+        os.unlink(path)
+
+FW = '--fw' in sys.argv[1:]
+BLFS = '--blfs' in sys.argv[1:] or FW
+SSH_PORT = 2261  # the same as LFS_SSH_PORT in vm-common.sh
+FW_PORT = 2262   # this laptop's port that leads to port 8000 inside, where the firewall lets nothing in
+qemu = subprocess.Popen([
+    'qemu-system-x86_64', '-name', 'lfs-test', '-machine', 'q35,accel=kvm', '-cpu', 'host',
+    '-smp', '4', '-m', '4G',
+    '-drive', f'file={VM}/lfs.qcow2,if=virtio,format=qcow2,discard=unmap',
+    '-nic', f'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22,'
+            f'hostfwd=tcp:127.0.0.1:{FW_PORT}-:8000',
+    '-display', 'none',
+    '-serial', f'unix:{SERIAL},server,nowait',
+    '-monitor', f'unix:{MONITOR},server,nowait',
+])
+
+log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage2.log') if FW else \
+    os.path.join(ROOT, 'blfs', 'logs', 'boot-serial.log') if BLFS else \
+    os.path.join(ROOT, 'logs', 'lfs-boot-serial.log')
+os.makedirs(os.path.dirname(log_path), exist_ok=True)
+boot_log = open(log_path, 'w', encoding='utf-8', errors='replace')
+sock = socket.socket(socket.AF_UNIX)
+for _ in range(100):
+    try:
+        sock.connect(SERIAL)
+        break
+    except OSError:
+        time.sleep(0.1)
+sock.settimeout(1)
+buf = ''
+# Control sequences for the terminal: colours, cursor moves, and the OSC 3008 context marks
+# that systemd's /etc/profile.d/80-systemd-osc-context.sh adds around every prompt and command.
+# They are not text, so they are dropped before matching. A sequence cut in two by recv()
+# stays in buf until its end arrives.
+ESCAPES = re.compile(r'\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[78=>]')
+
+
+def pump():
+    global buf
+    try:
+        data = sock.recv(65536)
+    except TimeoutError:
+        return
+    if data:
+        text = data.decode('utf-8', 'replace').replace('\r', '')
+        boot_log.write(text)
+        boot_log.flush()
+        buf = ESCAPES.sub('', buf + text)
+
+
+def expect(pattern, timeout):
+    global buf
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        m = re.search(pattern, buf)
+        if m:
+            out = buf[:m.start()]
+            buf = buf[m.end():]
+            return out
+        if qemu.poll() is not None:
+            raise SystemExit(f'qemu exited while waiting for {pattern!r}')
+        pump()
+    raise SystemExit(f'timeout waiting for {pattern!r}; last output:\n{buf[-1500:]}')
+
+
+def send(line):
+    sock.sendall((line + '\n').encode())
+
+
+def monitor(command):
+    m = socket.socket(socket.AF_UNIX)
+    m.connect(MONITOR)
+    m.settimeout(2)
+    m.sendall((command + '\n').encode())
+    time.sleep(1)
+    m.close()
+
+
+def stop_vm_if_left():
+    """If the test stops early, do not leave the machine running: press its power button,
+    and pull the plug only if it is still on after a minute."""
+    if qemu.poll() is not None:
+        return
+    print('test stopped early: powering the machine off')
+    try:
+        monitor('system_powerdown')
+        qemu.wait(timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        qemu.kill()
+
+
+atexit.register(stop_vm_if_left)
+
+PROMPT = 'LFSTEST# '
+start = time.time()
+expect(r'login: ', 180)
+print(f'login prompt on the serial port after {time.time() - start:.0f}s')
+monitor(f'screendump {RUN}/screen.png -f png')
+send('root')
+expect(r'Password: ', 30)
+send('lfs')
+time.sleep(2)
+# unset HISTFILE: the test must not leave its commands in root's shell history
+send(f"unset HISTFILE; export PS1='{PROMPT}' TERM=dumb PAGER=cat SYSTEMD_PAGER=cat")
+# The prompt must start a line: the echo of the command above also contains "LFSTEST# ",
+# and a read can end right after it.
+expect('\n' + re.escape(PROMPT) + r'\s*$', 30)
+
+
+def run(command, timeout=60):
+    global buf
+    buf = ''
+    send(command)
+    out = expect('\n' + re.escape(PROMPT), timeout)
+    # drop the echoed command
+    return out.split('\n', 1)[1] if '\n' in out else ''
+
+
+CHECKS = [
+    ('kernel', 'uname -srm', r'Linux 7\.1\.8-?\S* x86_64'),
+    ('system', 'grep PRETTY /etc/os-release', r'Linux From Scratch 13\.1-systemd'),
+    ('systemd state', 'systemctl is-system-running --wait', r'running|degraded'),
+    ('failed units', 'systemctl --failed --no-legend --plain', None),
+    ('root filesystem', 'findmnt -no SOURCE,FSTYPE,OPTIONS /', r'/dev/vda2 ext4 rw'),
+    ('address', 'ip -br -4 addr show scope global', r'en\S+\s+UP\s+10\.0\.2\.15'),
+    ('gateway ping', 'ping -c1 -W3 10.0.2.2 | tail -2', r'1 (packets )?received'),
+    ('DNS', 'resolvectl query --legend=no www.linuxfromscratch.org 2>&1 | head -3', r'\d+\.\d+\.\d+\.\d+|:'),
+    ('time zone', 'readlink /etc/localtime', r'/usr/share/zoneinfo/\S+'),  # TIMEZONE in gen_build.py
+    ('compiler', "echo 'int main(void){puts(\"hello from LFS\");}' > /tmp/h.c && "
+                 "gcc -include stdio.h /tmp/h.c -o /tmp/h && /tmp/h && gcc --version | head -1",
+     r'hello from LFS\nGCC|hello from LFS\ngcc'),
+    ('python and openssl', "python3 -c 'import ssl,sys; print(sys.version.split()[0], ssl.OPENSSL_VERSION)'",
+     r'3\.14\.7 OpenSSL'),
+    ('editor', 'vim --version | head -1', r'VIM'),
+    ('man page', 'man -w ls', r'/usr/share/man'),
+    ('disk', 'df -h / | tail -1', None),
+    ('memory', 'free -h | head -2', None),
+    ('errors this boot', 'journalctl -b -p err --no-pager -q | cut -c1-150 | head -20', None),
+]
+# What BLFS stage 1 added.
+BLFS_CHECKS = [
+    ('certificates', 'trust list --filter=ca-anchors | grep -c "^pkcs11:"; ls /etc/ssl/certs | wc -l', r'^\d{3}\n\d+'),
+    ('https with curl', 'curl -sS -o /dev/null -w "%{http_code} verify=%{ssl_verify_result}\\n" '
+                        'https://www.linuxfromscratch.org/', r'^200 verify=0'),
+    ('https with wget', 'wget -q -O /dev/null https://www.linuxfromscratch.org/ && echo downloaded', r'downloaded'),
+    ('bad certificate refused', 'curl -sS -o /dev/null https://self-signed.badssl.com/ 2>&1 | head -1',
+     r'curl: \(60\) SSL certificate'),  # 60: the server's certificate could not be verified
+    ('certificate update timer', 'systemctl is-enabled update-pki.timer', r'^enabled'),
+    ('ssh server', 'systemctl is-active sshd', r'^active'),
+    ('sudo', 'sudo -V | head -1', r'Sudo version 1\.9\.17p2'),
+    ('user', 'id lfs', r'groups=.*wheel'),
+    ('startup scripts', 'ls /etc/profile.d', r'i18n\.sh'),
+    ('systemd terminal marks', 'grep -n -E "TERM|return" /etc/profile.d/80-systemd-osc-context.sh | head -8', None),
+]
+# What BLFS stage 2 added: the firewall. The last check leaves a test web server running inside,
+# for the check from this laptop below.
+FW_CHECKS = [
+    ('firewall service', 'systemctl is-active iptables', r'^active'),
+    # "; echo": the prompt must start a line
+    ('firewall tables in the kernel', 'sort /proc/net/ip_tables_names | tr "\\n" " "; echo', r'filter.*nat'),
+    ('firewall rules', 'iptables -S INPUT',
+     r'(?s)-P INPUT DROP.*-A INPUT -i lo -j ACCEPT.*ESTABLISHED.*--dport 22 -j ACCEPT.*FIREWALL:INPUT'),
+    ('test server answers inside', 'python3 -m http.server 8000 --directory /tmp >/dev/null 2>&1 & sleep 1; '
+                                   'curl -s -o /dev/null -w "%{http_code}\\n" http://127.0.0.1:8000/', r'(?m)^200$'),
+]
+# After the laptop has tried to reach the test server.
+FW_AFTER = [
+    # the last such line of the kernel log, without the long MAC= field; the address the
+    # pattern asks for is in the log line only, not in the echo of the command
+    ('the firewall logged it', 'journalctl -k -q --no-pager | grep "FIREWALL:INPUT .*DPT=8000" | tail -1 | '
+                               "sed 's/ MAC=[^ ]*//' | cut -c1-220",
+     r'FIREWALL:INPUT .*SRC=10\.0\.2\.2 .*DPT=8000'),
+    ('test server stopped', 'kill %1; wait; echo stopped', r'stopped'),
+]
+
+
+def check(name, command, want):
+    result = run(command).strip()
+    ok = want is None or re.search(want, result) is not None
+    print(f'[{"OK " if ok else "BAD"}] {name}: {result}')
+    if not ok:
+        failed.append(name)
+
+
+failed = []
+for name, command, want in CHECKS + (BLFS_CHECKS if BLFS else []) + (FW_CHECKS if FW else []):
+    check(name, command, want)
+
+
+def host_ssh(user, command, extra=()):
+    """Runs a command in LFS over SSH from this laptop, with the key of user lfs."""
+    r = subprocess.run(['ssh', '-F', '/dev/null', '-i', f'{VM}/ssh/lfs_ed25519', '-p', str(SSH_PORT),
+                        '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                        '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', '-o', 'BatchMode=yes',
+                        '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none', *extra,
+                        f'{user}@127.0.0.1', command], capture_output=True, text=True, timeout=60)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+# name, user, command, extra ssh options, should it succeed, what the answer must contain
+SSH_CHECKS = [
+    ('ssh login with the key', 'lfs', 'id -un; id -Gn', (), True, r'(?ms)^lfs$.*\bwheel\b'),
+    ('sudo over ssh', 'lfs', "echo lfs | sudo -S -p '' id -u", (), True, r'(?m)^0$'),
+    ('root may not log in over ssh', 'root', 'true', (), False, r'Permission denied'),
+    ('no password logins', 'lfs', 'true',
+     ('-o', 'PubkeyAuthentication=no', '-o', 'PreferredAuthentications=password,keyboard-interactive'),
+     False, r'Permission denied \(publickey\)'),
+]
+if BLFS:
+    for name, user, command, extra, should, want in SSH_CHECKS:
+        rc, result = host_ssh(user, command, extra)
+        ok = (rc == 0) == should and re.search(want, result) is not None
+        print(f'[{"OK " if ok else "BAD"}] {name}: exit {rc}: {result}')
+        if not ok:
+            failed.append(name)
+
+
+
+def host_http(port, timeout=5):
+    """Asks for a web page through a forwarded port of the VM; returns what came back."""
+    try:
+        with socket.create_connection(('127.0.0.1', port), timeout=timeout) as s:
+            s.sendall(b'GET / HTTP/1.0\r\n\r\n')
+            return s.recv(200).decode('latin-1') or 'the connection was closed, nothing came back'
+    except OSError as e:  # a timeout is an OSError too
+        return f'no answer in {timeout}s ({e.__class__.__name__})'
+
+
+if FW:
+    answer = host_http(FW_PORT)
+    ok = not answer.startswith('HTTP/')
+    print(f'[{"OK " if ok else "BAD"}] closed to this laptop (port 8000 inside): {answer.splitlines()[0]}')
+    if not ok:
+        failed.append('closed to this laptop')
+    for name, command, want in FW_AFTER:
+        check(name, command, want)
+
+monitor(f'screendump {RUN}/screen-after-login.png -f png')
+print('screens:', f'{RUN}/screen.png', f'{RUN}/screen-after-login.png')
+send('poweroff')
+# Keep reading the serial port while the system shuts down. If nobody reads it, the port's
+# buffer fills up and the kernel waits on every character it prints there.
+start = time.time()
+while qemu.poll() is None and time.time() - start < 90:
+    pump()
+if qemu.poll() is not None:
+    print(f'clean power-off: yes, after {time.time() - start:.0f}s')
+else:
+    failed.append('power-off')
+    # systemd shows what it waits for ("A stop job is running for ...") on the screen, not here
+    monitor(f'screendump {RUN}/screen-power-off.png -f png')
+    print(f'clean power-off: NO; screen: {RUN}/screen-power-off.png')
+boot_log.close()
+print('FAILED: ' + ', '.join(failed) if failed else 'ALL REQUIRED CHECKS PASSED')
+sys.exit(1 if failed else 0)
