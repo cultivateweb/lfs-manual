@@ -1,0 +1,15 @@
+001-sources	root	-
+002-systemd-units	chroot	-
+003-bash-startup-files	chroot	-
+004-libunistring	chroot	libunistring-1.4.2.tar.xz
+005-libidn2	chroot	libidn2-2.3.8.tar.gz
+006-libpsl	chroot	libpsl-0.23.3.tar.gz
+007-libtasn1	chroot	libtasn1-4.21.0.tar.gz
+008-p11-kit	chroot	p11-kit-0.26.5.tar.xz
+009-make-ca	chroot	make-ca-1.16.1.tar.gz
+010-wget	chroot	wget-1.25.0.tar.gz
+011-curl	chroot	curl-8.21.0.tar.xz
+012-openssh	chroot	openssh-10.5p1.tar.gz
+013-sudo	chroot	sudo-1.9.17p2.tar.gz
+014-user	chroot	-
+015-unmount	root	-
