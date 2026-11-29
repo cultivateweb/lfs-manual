@@ -174,7 +174,9 @@ def kernel_config(body):
             break
     else:
         return []
-    nxt = re.compile(r'<h[34]\b').search(body, h.end())
+    # It ends at the next heading of the page. A note inside it has a heading too, without a class:
+    # on the page LVM2 the options come after such a note.
+    nxt = re.compile(r'<h[34] class=').search(body, h.end())
     part = body[h.end():nxt.start() if nxt else len(body)]
     out = []
     for pre in re.finditer(r'<pre class="screen">(.*?)</pre>', part, re.S):

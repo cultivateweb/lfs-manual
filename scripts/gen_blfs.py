@@ -7,6 +7,7 @@ Usage:
   python3 -I scripts/gen_blfs.py 3 blfs/book.json blfs/build3
   python3 -I scripts/gen_blfs.py 4 blfs/book.json blfs/build4
   python3 -I scripts/gen_blfs.py 5 blfs/book.json blfs/build5
+  python3 -I scripts/gen_blfs.py 6 blfs/book.json blfs/build6
 
 Stage 1 is built from the builder VM (Debian), through chroot: LFS cannot download over https
 yet. The system gets the BLFS shell startup files, trusted certificates, downloads over https
@@ -31,6 +32,13 @@ Stage 5 is the Xfce desktop, built inside the LFS system: the core packages of t
 chapter "Xfce Desktop" in the order given there, the terminal xfce4-terminal from "Xfce
 Applications", and everything they require and recommend. The goal is the page xfce4-session,
 "Starting Xfce4": user lfs writes ~/.xinitrc and types startx.
+
+Stage 6 is thunar-volman, the last package of the core of "Xfce Desktop": it "enables automatic
+management of removable drives and media". Its page recommends Gvfs at runtime; Gvfs requires
+Gcr 4, which recommends GTK 4, and recommends UDisks: about 80 pages, with everything they
+require and recommend. Some of them ask for kernel options the kernel does not have yet (FUSE,
+the device mapper of LVM2 and cryptsetup, UDMABUF of GTK 4), so the kernel is built again, as
+in stage 3. Mesa is built again too, after Vulkan-Loader, as that page says, with a Vulkan driver.
 
 As in gen_build.py for LFS, the book's commands are kept verbatim. The only differences are in
 the tables below: which blocks of a page run, which are skipped and why, small changes, and the
@@ -240,10 +248,107 @@ STAGE5 = [
     ('vte', [0, 2]),
     ('xfce4-terminal', [0, 1, 2]),
 ]
+STAGE6 = [
+    # GnuPG, which Gcr recommends, and what it needs. OpenLDAP: only its client part.
+    ('libgpg-error', [0, 1]),
+    ('libgcrypt', [0, 1]),
+    ('libassuan', [0, 2]),
+    ('libksba', [0, 1]),
+    ('npth', [0, 1]),
+    ('lmdb', [0, 1]),
+    ('cyrus-sasl', [0, 1, 2, 3]),
+    ('openldap', [0, 1]),
+    ('pinentry', [0, 1]),
+    ('gnupg2', [0, 2]),
+    # GTK 4, which Gcr 4 recommends, and what it requires and recommends.
+    ('graphene', [0, 1]),
+    ('pycairo', [0, 1]),
+    ('pygobject3', [1, 2]),
+    ('cdparanoia', [0, 1]),
+    ('gst10-plugins-base', [0, 1]),
+    ('libdvdread', [0, 1, 2]),
+    ('libdvdnav', [0, 1, 2]),
+    ('libva', [0, 1]),
+    ('svt-av1', [0, 2]),
+    ('soundtouch', [0, 1]),
+    ('gst10-plugins-bad', [0, 1]),
+    ('spirv-headers', [0, 1]),
+    ('spirv-tools', [0, 1]),
+    ('glslang', [0, 1]),
+    ('glslc', [0, 1, 2]),
+    ('vulkan-headers', [0, 1]),
+    ('vulkan-loader', [0, 2]),
+    # Built again: the page Vulkan-Loader says so (AGAIN).
+    ('mesa', [1, 2, 4]),
+    ('gtk4', [0, 3]),
+    # What GTK 4 recommends at runtime: gst-plugins-good and xdg-desktop-portal, and what they need.
+    ('flac', [0, 1]),
+    ('lame', [0, 1, 2]),
+    ('glib-networking', [0, 1]),
+    ('libsoup3', [0, 1, 2, 3]),
+    ('which', [0, 1]),
+    ('libvpx', [1, 2, 3]),
+    ('mpg123', [0, 1]),
+    ('opus', [0, 1]),
+    ('libsndfile', [0, 1, 3]),
+    ('speex', [0, 1, 2, 3]),
+    ('pulseaudio', [0, 1, 2]),
+    ('gst10-plugins-good', [0, 1]),
+    ('fuse3', [0, 3, 4]),
+    ('json-glib', [0, 1, 3]),
+    ('libical', [0, 3]),
+    ('bluez', [0, 1, 2]),
+    ('sbc', [0, 1]),
+    ('v4l-utils', [1, 2]),
+    ('pipewire', [0, 1]),
+    ('lua', [0, 1, 2]),
+    ('wireplumber', [0, 1, 2, 3, 4]),
+    ('xdg-desktop-portal', [0, 2]),
+    ('gnome-desktop', [0, 1]),
+    ('xdg-desktop-portal-gtk', [0, 1]),
+    # libsecret and Gcr, which Gvfs requires, and GNOME Keyring, which libsecret needs at runtime.
+    ('libsecret', [0, 2]),
+    ('gcr', [1, 3]),
+    ('gnome-keyring', [0, 1]),
+    ('gcr4', [0, 2]),
+    # The rest of what Gvfs recommends: libcdio, libsoup (above) and UDisks.
+    ('libcdio', [1, 2, 3, 4]),
+    ('libaio', [0, 2, 3]),
+    ('lvm2', [0, 5, 6]),
+    ('popt', [0, 2]),
+    ('cryptsetup', [0, 1]),
+    ('keyutils', [0, 1]),
+    ('libatasmart', [0, 1]),
+    ('pathspec', [0, 1]),
+    ('vcs_versioning', [0, 1]),
+    ('setuptools_scm', [0, 1]),
+    ('pluggy', [0, 1]),
+    ('poetry-core', [0, 1]),
+    ('tomlkit', [0, 1]),
+    ('trove-classifiers', [0, 1, 2]),
+    ('hatchling', [0, 1]),
+    ('pygments', [0, 1]),
+    ('libbytesize', [0, 1]),
+    ('libnvme', [0, 1]),
+    ('libblockdev', [0, 1]),
+    ('udisks2', [0, 1]),
+    ('gvfs', [0, 1]),
+    ('thunar-volman', [0, 1]),
+]
 # Dependencies a page misses, from the book's errata, https://www.linuxfromscratch.org/blfs/errata/13.1-systemd/
 # check_deps takes them as required.
 ERRATA_DEPS = {
     ('accountsservice', 'json-c'): '"json-c is a required dependency of accountservice but it\'s missed in BLFS 13.1"',
+}
+# Dependencies the book says are needed only when the program runs, in words the parser does not
+# take as such. check_deps lets them come later in the stage.
+AT_RUNTIME = {
+    ('xdg-desktop-portal', 'xdg-desktop-portal-gtk'): '"a backend is needed at runtime for this package to be of any use"',
+}
+# Pages built in an earlier stage and again in a later one, and why.
+AGAIN = {
+    'mesa': 'the page Vulkan-Loader: "If this package is being installed on a system where Mesa has already '
+            'been installed previously, please rebuild Mesa-26.1.7 after this package to install Vulkan graphics drivers"',
 }
 # Pages built twice, with the dependency built in between. gdk-pixbuf recommends glycin:
 # "circular: build gdk-pixbuf without glycin first, then build glycin with all its recommended
@@ -268,6 +373,14 @@ EXTRA = {
     'alsa-lib': ['alsa-ucm-conf-1.2.16.1.tar.bz2'],
     'libcanberra': ['libcanberra-0.30-wayland-1.patch'],
     'polkit-gnome': ['polkit-gnome-0.105-consolidated_fixes-1.patch'],
+    'cyrus-sasl': ['cyrus-sasl-2.1.28-gcc15_fixes-1.patch'],
+    'openldap': ['openldap-2.7.0-consolidated-1.patch'],
+    'cdparanoia': ['cdparanoia-III-10.2-gcc_fixes-1.patch'],
+    'libsoup3': ['libsoup-3.6.6-upstream_fixes-1.patch'],
+    'libvpx': ['libvpx-1.16.0-security_fix-1.patch'],
+    'speex': ['speexdsp-1.2.1.tar.gz'],
+    'lua': ['lua-5.4.8-shared_library-1.patch'],
+    'libcdio': ['libcdio-paranoia-10.2+2.0.2.tar.bz2'],
 }
 # The book gives no MD5 sum for these downloads; computed from the official files on 2026-11-29.
 OWN_MD5 = {
@@ -279,6 +392,13 @@ OWN_MD5 = {
     'alsa-ucm-conf-1.2.16.1.tar.bz2': 'ecf54bb25d1719e5788c94774ec8ce44',
     'libcanberra-0.30-wayland-1.patch': '63b8aa3272610d39c3114ffee292f1bc',
     'polkit-gnome-0.105-consolidated_fixes-1.patch': '83e8d2ee60fd4fa963f379f01a263bfd',
+    'cyrus-sasl-2.1.28-gcc15_fixes-1.patch': 'da0738b361948fd1a0e54cbfb0feb807',
+    'openldap-2.7.0-consolidated-1.patch': '587586dc8241c2469fd88f8d8da15641',
+    'cdparanoia-III-10.2-gcc_fixes-1.patch': '4d6a164f760b59c2f0d82d0997dbdce1',
+    'libsoup-3.6.6-upstream_fixes-1.patch': 'eaf8f3e766363dc4f1d9396ff4f3323f',
+    'libvpx-1.16.0-security_fix-1.patch': 'eebee0a95e077264e7a1f7b1afb024fd',
+    'lua-5.4.8-shared_library-1.patch': 'dd9bafa25310f188f711b2670275e0cc',
+    'libcdio-paranoia-10.2+2.0.2.tar.bz2': '02af739e2f0c33cb4fd9480bab690548',
 }
 # Files gone from the address their page gives: xscreensaver's site keeps only its newest version
 # (404 on 2026-11-29). The book, "Getting the Source Packages": the BLFS package servers (its
@@ -408,6 +528,60 @@ SKIP = {
     ('vte', 1): 'API documentation, needs Gi-DocGen',
     ('json-c', 1): 'documentation, needs Doxygen',
     ('json-c', 3): 'installs the documentation of block 1, which is not made',
+    ('libassuan', 1): 'documentation in more formats, needs texlive',
+    ('libassuan', 3): 'installs the documentation of block 1, which is not made',
+    ('cyrus-sasl', 4): 'the saslauthd daemon at startup: only "If you need to run the saslauthd daemon"',
+    ('gnupg2', 1): 'PDF documentation, needs texlive',
+    ('gnupg2', 3): 'installs the PDF of block 1, which is not made',
+    ('pygobject3', 0): 'removes two tests, and the test suite is not run',
+    ('svt-av1', 1): 'the test suite, which is not run',
+    ('vulkan-loader', 1): 'the test suite, which is not run',
+    ('gtk4', 1): 'API documentation, needs Gi-DocGen',
+    ('gtk4', 2): 'the test suite, which is not run',
+    ('gtk4', 4): 'example: one user\'s own settings of theme, icons and font',
+    ('which', 2): 'the other choice: a script instead of the package, "for those who don\'t want to install the package"',
+    ('libvpx', 0): 'only when upgrading from a previous version; libvpx was not installed before',
+    ('libsndfile', 2): 'only when running the test suite, which is not run',
+    ('fuse3', 1): 'rebuilds the API documentation, needs Doxygen; the package includes it',
+    ('fuse3', 2): 'the test suite, which is not run',
+    ('json-glib', 2): 'API documentation, needs Gi-DocGen',
+    ('libical', 1): 'API documentation, needs Doxygen and GTK-Doc',
+    ('libical', 2): 'the test suite, which is not run',
+    ('libical', 4): 'installs the API documentation of block 1, which is not made',
+    ('bluez', 3): 'documentation, optional ("If desired")',
+    ('bluez', 4): 'optional configuration file ("You can optionally install")',
+    ('bluez', 5): 'optional configuration file ("You can optionally install")',
+    ('bluez', 6): 'the Bluetooth daemon at boot: BlueZ is here a build dependency of PipeWire, and the machine '
+                  'has no Bluetooth (KERNEL_SKIP)',
+    ('bluez', 7): 'the obexd daemon for Bluetooth programs: BlueZ is here a build dependency of PipeWire',
+    ('v4l-utils', 0): 'only if both LLVM and libbpf are installed; libbpf is not ("not in BLFS")',
+    ('v4l-utils', 3): 'optional contrib programs ("If you also wish")',
+    ('xdg-desktop-portal', 1): 'the test suite, which is not run',
+    ('libsecret', 1): 'API documentation, needs Gi-DocGen',
+    ('gcr', 0): 'only "for building without OpenSSH installed"; stage 1 installed OpenSSH',
+    ('gcr', 2): 'API documentation, needs Gi-DocGen',
+    ('gcr4', 1): 'API documentation, needs Gi-DocGen',
+    ('libcdio', 0): 'only "If you are building on an i686 system"; this one is x86_64',
+    ('libaio', 1): 'fixes the test suite, which is not run (and only on i686)',
+    ('lvm2', 1): 'installs a minimal set of tools for the test suite, which is not run',
+    ('lvm2', 2): 'for the test suite, which is not run',
+    ('lvm2', 3): 'the test suite, which is not run',
+    ('lvm2', 4): 'switches for the test suite, which is not run (a part of a command, not a command)',
+    ('popt', 1): 'API documentation, needs Doxygen',
+    ('popt', 3): 'installs the API documentation of block 1, which is not made',
+    ('keyutils', 2): 'the test suite, which is not run',
+    ('vcs_versioning', 2): 'the test suite, which is not run',
+    ('setuptools_scm', 2): 'the test suite, which is not run',
+    ('poetry-core', 2): 'the test suite, which is not run',
+    ('tomlkit', 2): 'the test suite, which is not run',
+    ('pygments', 2): 'the test suite, which is not run',
+    ('gvfs', 2): 'only for a DESTDIR install',
+    ('openldap', 2): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
+    ('openldap', 3): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
+    ('openldap', 4): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
+    ('openldap', 5): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
+    ('openldap', 6): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
+    ('openldap', 7): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
 }
 # The Xorg introduction page: "If you've decided to use the standard /usr prefix, you must omit
 # the remainder of this page and continue at util-macros".
@@ -456,6 +630,14 @@ CHANGE = {
     ('vte', 0): ('--buildtype=release ..', '--buildtype=release -D gtk4=false ..',
                  'adds -D gtk4=false; the book: "Add this switch if you do not want to build the GTK-4 version of VTE"'),
 }
+# Mesa again in stage 6 (AGAIN): the choices of stage 3, but now with one Vulkan driver. The page:
+# "You should probably add the swrast option as a backup driver unless you don't need Vulkan at all".
+# A key with a stage number counts in that stage instead of the one without.
+CHANGE[('mesa', 2, 6)] = CHANGE[('mesa', 2)][:2] + [
+    ('-D vulkan-drivers=auto ', '-D vulkan-drivers=swrast ',
+     'only swrast, "for using the CPU for 3D rasterization ... it should be only used if the GPU is not '
+     'supported by other drivers": QEMU\'s standard VGA card has no 3D driver'),
+]
 # Lines put in front of a block.
 BEFORE = {
     # "simply change to the directory, and as the root user, execute ... make install-<unit>"
@@ -477,7 +659,8 @@ WAIVED = {
                          'Rust comes in stage 4, which builds cURL again first, with nghttp2 from stage 3',
     # Mesa's recommended list says what each one is for. Only llvmpipe is built (CHANGE above),
     # and LLVM, "required for the llvmpipe ... drivers", is built; make-ca came in stage 1.
-    ('mesa', 'glslang'): 'the book: "required for Vulkan support"; no Vulkan drivers are built',
+    ('mesa', 'glslang'): 'stage 3: the book: "required for Vulkan support"; no Vulkan drivers then. '
+                         'Stage 6 builds Glslang, and then Mesa again with one',
     ('mesa', 'libva'): 'the book: "VA-API support for some gallium drivers"; llvmpipe is not one of them',
     ('mesa', 'wayland-protocols'): 'the book: "required for Plasma, GNOME"; only x11 is built',
     ('mesa', 'spirv-llvm-translator'): 'the book: "required for the Intel iris gallium driver"; not built',
@@ -496,6 +679,14 @@ WAIVED = {
                                            'gnome-icon-theme is built',
     ('graphviz', 'gegl'): 'not a dependency of graphviz: the book says its PNG output "is required for '
                           'building gegl"',
+    # stage 6
+    ('xdg-desktop-portal', 'xdg-desktop-portal-wlr'): 'the book: a backend "such as" four of them "and/or"; '
+                                                      'xdg-desktop-portal-gtk, "using GTK", is built (AT_RUNTIME)',
+    ('xdg-desktop-portal', 'xdg-desktop-portal-gnome'): 'the book: a backend "such as" four of them "and/or"; '
+                                                        'xdg-desktop-portal-gtk, "using GTK", is built (AT_RUNTIME)',
+    ('xdg-desktop-portal', 'xdg-desktop-portal-lxqt'): 'the book: a backend "such as" four of them "and/or"; '
+                                                       'xdg-desktop-portal-gtk, "using GTK", is built (AT_RUNTIME)',
+    ('libvpx', 'yasm'): 'the book: "yasm-1.3.0 or NASM-3.02"; NASM is built (stage 5)',
 }
 # Kernel options to check besides the ones a page lists. The iptables page: "The above options
 # are enough for running Creating a Personal Firewall With iptables below": they switch on, by
@@ -515,6 +706,17 @@ KERNEL_PICK = {
     'xorg-server': ['DRM', 'DRM_BOCHS', 'SYSFB_SIMPLEFB', 'DRM_SIMPLEDRM'],
     # The second list on the page: "If you want to test this package with full coverage".
     'libevdev': ['INPUT', 'INPUT_EVDEV'],
+    # The second list is the first one and CUSE, "for running the tests".
+    'fuse3': ['FUSE_FS'],
+    # All but Twofish, which is marked "# For tests:".
+    'cryptsetup': ['MD', 'BLK_DEV_DM', 'DM_CRYPT', 'CRYPTO', 'CRYPTO_AES', 'CRYPTO_XTS', 'CRYPTO_SHA256',
+                   'CRYPTO_USER_API_SKCIPHER'],
+}
+# Pages whose kernel options this system does not need, and why.
+KERNEL_SKIP = {
+    'keyutils': '"If running the test suite, some tests needs the following kernel features"; the tests are not run',
+    'bluez': '"If you are building this package to use bluetooth devices (rather than as a build dependency)": '
+             'here it is a build dependency of PipeWire, and the machine has no Bluetooth',
 }
 # What the marks of the book's kernel menus ask for. "Up to you" marks are left as they are.
 KERNEL_ON = ('[*]', '<*>', '<*/M>', '{*/M}', '-*-')
@@ -551,7 +753,7 @@ def render(sid, wanted):
         if '\xa0' in text:
             sys.exit(f'non-breaking space in {sid} block {i}')
         notes = []
-        changes = CHANGE.get(key, [])
+        changes = CHANGE.get((sid, i, stage), CHANGE.get(key, []))
         for old, new, *why in changes if isinstance(changes, list) else [changes]:
             if text.count(old) != 1:
                 sys.exit(f'{sid} block {i}: {old!r} not found exactly once')
@@ -600,7 +802,7 @@ def check_deps(pages, earlier):
             for dep in ids:
                 if dep in earlier or dep in in_plan[:n]:
                     continue
-                if dep in in_plan and dep in deps.get(kind, {}).get('runtime', []):
+                if dep in in_plan and (dep in deps.get(kind, {}).get('runtime', []) or (sid, dep) in AT_RUNTIME):
                     continue  # needed only when the program runs: built later in this stage
                 if CIRCULAR.get(sid) == dep and dep in in_plan[n:] and \
                         sid in in_plan[in_plan.index(dep, n) + 1:]:
@@ -898,6 +1100,39 @@ def stage5():
         add(sid, 'system', tarballs[sid], header(by_id[sid]) + note + render(sid, wanted))
 
 
+def stage6():
+    earlier = [sid for sid, _ in STAGE1 + STAGE2 + STAGE3 + STAGE4 + STAGE5] + [PROFILE[0]]
+    check_deps(STAGE6, earlier)
+    sids = [sid for sid, _ in STAGE6]
+    for sid in sids:
+        if sids.count(sid) > 1:
+            sys.exit(f'{sid} is in stage 6 twice')
+        if sid in earlier and sid not in AGAIN:
+            sys.exit(f'{sid} was built in an earlier stage: add it to AGAIN, with the reason')
+    for sid in KERNEL_SKIP:
+        if not by_id[sid].get('kernel'):
+            sys.exit(f'KERNEL_SKIP: the page {sid} asks for no kernel options')
+    dls, tarballs = stage_downloads(STAGE6)
+    sources_step(6, 'system', dls)
+
+    def kernel_pages(pages):
+        return [sid for sid, _ in pages if by_id[sid].get('kernel') and sid not in KERNEL_SKIP]
+    # The new kernel starts from LFS's configuration again: the options of stages 2, 3 and 5 go in once more.
+    new = [sid for sid in kernel_pages(STAGE6) if sid not in AGAIN]
+    ksids = list(dict.fromkeys(['iptables'] + kernel_pages(STAGE3) + kernel_pages(STAGE5) + new))
+    tarball, body = kernel_step(ksids, '.before-volman', 'prove the options of these pages took effect',
+                                f'''# Stage 6, the kernel: LFS 13.1 chapter 10.3 "Linux-{{version}}" once more, with the same commands
+# as when LFS was built (build/steps/{{name}}.sh), plus the options of the pages of stages 2, 3 and 5,
+# as the kernel that runs now has them, and of the pages {', '.join(f'"{s}"' for s in new)}.
+# Not of {' and '.join(f'"{s}"' for s in KERNEL_SKIP)} (KERNEL_SKIP in gen_blfs.py).
+# The system runs the new kernel after the next boot.
+''')
+    add('kernel', 'system', tarball, body)
+    for sid, wanted in STAGE6:
+        note = f'# Built again (AGAIN in gen_blfs.py): {AGAIN[sid]}.\n' if sid in AGAIN else ''
+        add(sid, 'system', tarballs[sid], header(by_id[sid]) + note + render(sid, wanted))
+
+
 for file in MOVED:
     if not any(d['file'] == file for sec in secs for d in sec.get('downloads', [])):
         sys.exit(f'MOVED: no page downloads {file}')
@@ -912,6 +1147,8 @@ elif stage == 4:
     stage4()
 elif stage == 5:
     stage5()
+elif stage == 6:
+    stage6()
 else:
     sys.exit(f'no stage {stage}')
 
