@@ -226,6 +226,8 @@ STAGE5 = [
     ('xfwm4', [0, 1]),
     ('glu', [0, 1]),
     ('xscreensaver', [0, 1, 2]),
+    # Required by AccountsService, though its page does not say so (ERRATA_DEPS).
+    ('json-c', [0, 2]),
     ('accountsservice', [1, 2, 3, 4]),
     ('polkit-gnome', [0, 1, 2, 3]),
     ('xfce4-session', [0, 1, 2]),
@@ -238,6 +240,11 @@ STAGE5 = [
     ('vte', [0, 2]),
     ('xfce4-terminal', [0, 1, 2]),
 ]
+# Dependencies a page misses, from the book's errata, https://www.linuxfromscratch.org/blfs/errata/13.1-systemd/
+# check_deps takes them as required.
+ERRATA_DEPS = {
+    ('accountsservice', 'json-c'): '"json-c is a required dependency of accountservice but it\'s missed in BLFS 13.1"',
+}
 # Pages built twice, with the dependency built in between. gdk-pixbuf recommends glycin:
 # "circular: build gdk-pixbuf without glycin first, then build glycin with all its recommended
 # dependencies, and rebuild gdk-pixbuf again".
@@ -399,6 +406,8 @@ SKIP = {
     ('xfce4-session', 4): 'optional: keeping the messages of the session in a file',
     ('fmt', 1): 'the test suite, which is not run',
     ('vte', 1): 'API documentation, needs Gi-DocGen',
+    ('json-c', 1): 'documentation, needs Doxygen',
+    ('json-c', 3): 'installs the documentation of block 1, which is not made',
 }
 # The Xorg introduction page: "If you've decided to use the standard /usr prefix, you must omit
 # the remainder of this page and continue at util-macros".
@@ -571,6 +580,9 @@ def header(sec):
         lines.append(f'# {d["kind"]}: {d["url"]}' + (f'  md5 {d["md5"]}' if d.get('md5') else ''))
     for dep in sec.get('deps', {}).values():
         lines.append(f'# {dep["text"][:300]}')
+    for (page, dep), why in ERRATA_DEPS.items():
+        if page == sec['id']:
+            lines.append(f'# The book\'s errata: required: {dep}, {why}')
     return '\n'.join(lines) + '\n'
 
 
@@ -582,10 +594,13 @@ def check_deps(pages, earlier):
     for n, (sid, _) in enumerate(pages):
         deps = by_id[sid].get('deps', {})
         for kind in ('required', 'recommended'):
-            for dep in deps.get(kind, {}).get('ids', []):
+            ids = deps.get(kind, {}).get('ids', [])
+            if kind == 'required':
+                ids = ids + [dep for page, dep in ERRATA_DEPS if page == sid]
+            for dep in ids:
                 if dep in earlier or dep in in_plan[:n]:
                     continue
-                if dep in in_plan and dep in deps[kind]['runtime']:
+                if dep in in_plan and dep in deps.get(kind, {}).get('runtime', []):
                     continue  # needed only when the program runs: built later in this stage
                 if CIRCULAR.get(sid) == dep and dep in in_plan[n:] and \
                         sid in in_plan[in_plan.index(dep, n) + 1:]:

@@ -81,6 +81,7 @@ f14bed7f804e843189ffa7021141addd  gnome-icon-theme-3.12.0.tar.xz  https://downlo
 e74cfb30b6e9ebf9cbaac0827dd534e3  xfwm4-4.20.0.tar.bz2  https://archive.xfce.org/src/xfce/xfwm4/4.20/xfwm4-4.20.0.tar.bz2
 06a4fff9179a98ea32ef41b6d83f6b19  glu-9.0.3.tar.xz  https://archive.mesa3d.org/glu/glu-9.0.3.tar.xz
 65cd8d94841019763e1246df097612ff  xscreensaver-6.15.tar.gz  https://ftp.osuosl.org/pub/blfs/conglomeration/xscreensaver/xscreensaver-6.15.tar.gz
+5678f1373ba51e0041b574c0411c696b  json-c-0.19.tar.gz  https://s3.amazonaws.com/json-c_releases/releases/json-c-0.19.tar.gz
 61f56055b9d4564ad29bab799222e386  accountsservice-26.27.3.tar.bz2  https://gitlab.freedesktop.org/accountsservice/accountsservice/-/archive/26.27.3/accountsservice-26.27.3.tar.bz2
 50ecad37c8342fb4a52f590db7530621  polkit-gnome-0.105.tar.xz  https://download.gnome.org/sources/polkit-gnome/0.105/polkit-gnome-0.105.tar.xz
 83e8d2ee60fd4fa963f379f01a263bfd  polkit-gnome-0.105-consolidated_fixes-1.patch  https://www.linuxfromscratch.org/patches/blfs/13.1/polkit-gnome-0.105-consolidated_fixes-1.patch
