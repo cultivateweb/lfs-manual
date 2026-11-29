@@ -15,5 +15,6 @@
 /blfs/*
 !/blfs/build/
 !/blfs/build2/
+!/blfs/build3/
 !/blfs/driver/
 __pycache__/

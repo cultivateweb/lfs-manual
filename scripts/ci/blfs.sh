@@ -4,23 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/vm-common.sh
-
-# Waits for the chosen BUILD, takes its logs, and stops the script unless the build finished.
-wait_build() {
-  local out
-  out=$(scripts/build-wait.sh)
-  echo "$out"
-  scripts/build-logs.sh
-  case "$out" in FINISHED*) ;; *) echo "BUILD=$BUILD did not finish"; exit 1 ;; esac
-}
-# Powers a VM off and waits until its QEMU is gone: power_off <pid file> <command...>
-power_off() {
-  local pid
-  pid=$(cat "$1")
-  shift
-  "$@" || true
-  timeout 300 tail --pid="$pid" -f /dev/null
-}
+source scripts/ci/common.sh
 
 python3 -I scripts/lfs-boot-test.py
 

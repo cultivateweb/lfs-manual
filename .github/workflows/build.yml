@@ -1,8 +1,10 @@
-# Full build on GitHub's machines: LFS, then BLFS stages 1 and 2, each with its boot test.
+# Full build on GitHub's machines: LFS, then BLFS stages 1 and 2, each with its boot test, then
+# stage 3, graphics, with the book's test of Xorg.
 # Started by hand: the Actions tab, «Полная сборка», Run workflow (or: gh workflow run build.yml).
 # A job may run at most 6 hours, so LFS goes in up to four parts (lfs-part.yml). Between the
 # parts the virtual machine disks travel as the artifact vm-state, kept for two days.
-# The result: the artifact lfs-disk (the finished system, a compressed qcow2 disk) and the logs.
+# The result: the artifacts lfs-disk (the system after stage 2, a compressed qcow2 disk),
+# lfs-disk-graphics (after stage 3) and the logs.
 name: Полная сборка
 on:
   workflow_dispatch:
@@ -80,6 +82,12 @@ jobs:
           path: lfs-disk
           compression-level: 0
           retention-days: 7
+      - name: Передать ключи SSH графике
+        uses: actions/upload-artifact@v7
+        with:
+          name: vm-ssh
+          path: vm/ssh
+          retention-days: 2
       - name: Сохранить журналы
         if: always()
         uses: actions/upload-artifact@v7
@@ -88,5 +96,52 @@ jobs:
           path: |
             logs/lfs-boot-serial.log
             blfs/logs
+          if-no-files-found: ignore
+          retention-days: 30
+
+  graphics:
+    name: BLFS этап 3, графика
+    needs: blfs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      VM_CPUS: 4
+      VM_MEM: 10G
+    steps:
+      - uses: actions/checkout@v7
+      - name: QEMU и KVM
+        run: scripts/ci/prepare.sh
+      - name: Скачать готовую систему
+        uses: actions/download-artifact@v8
+        with:
+          name: lfs-disk
+          path: vm
+      - name: Скачать ключи SSH
+        uses: actions/download-artifact@v8
+        with:
+          name: vm-ssh
+          path: vm/ssh
+      - name: Права на ключи
+        run: chmod 700 vm/ssh && chmod 600 vm/ssh/*_ed25519 && ls -l vm vm/ssh
+      - name: Графика
+        run: scripts/ci/graphics.sh
+      - name: Сжать систему с графикой
+        run: |
+          mkdir -p lfs-disk
+          qemu-img convert -c -O qcow2 -o compression_type=zstd vm/lfs.qcow2 lfs-disk/lfs.qcow2
+          ls -lh lfs-disk
+      - name: Выложить систему с графикой
+        uses: actions/upload-artifact@v7
+        with:
+          name: lfs-disk-graphics
+          path: lfs-disk
+          compression-level: 0
+          retention-days: 7
+      - name: Сохранить журналы
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-graphics
+          path: blfs/logs
           if-no-files-found: ignore
           retention-days: 30

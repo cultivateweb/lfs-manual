@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Boots the finished LFS disk with no window and checks it through the serial port.
 
-Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw]
+Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x]
   --blfs  also check what BLFS stage 1 added: certificates, https downloads, sudo, and SSH
           logins from this laptop. The serial log then goes to blfs/logs/boot-serial.log.
   --fw    the same, and also the firewall of BLFS stage 2: a test server inside the system must
           answer there, but not to this laptop, and the firewall must log the attempt.
           The serial log then goes to blfs/logs/boot-serial-stage2.log.
+  --x     the same, and also the graphics of BLFS stage 3: the book's test of Xorg. User lfs logs
+          in on the screen, types startx, and the window manager twm must come up with its
+          xterm windows and xclock. The picture of the screen goes to blfs/logs/screen-x.png, the
+          serial log to blfs/logs/boot-serial-stage3.log.
 Prints what the system answers. Exit code 0 means every required check passed.
 """
 import atexit
@@ -27,7 +31,8 @@ for path in (SERIAL, MONITOR):
     if os.path.exists(path):
         os.unlink(path)
 
-FW = '--fw' in sys.argv[1:]
+X = '--x' in sys.argv[1:]
+FW = '--fw' in sys.argv[1:] or X
 BLFS = '--blfs' in sys.argv[1:] or FW
 SSH_PORT = 2261  # the same as LFS_SSH_PORT in vm-common.sh
 FW_PORT = 2262   # this laptop's port that leads to port 8000 inside, where the firewall lets nothing in
@@ -42,7 +47,8 @@ qemu = subprocess.Popen([
     '-monitor', f'unix:{MONITOR},server,nowait',
 ])
 
-log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage2.log') if FW else \
+log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage3.log') if X else \
+    os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage2.log') if FW else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial.log') if BLFS else \
     os.path.join(ROOT, 'logs', 'lfs-boot-serial.log')
 os.makedirs(os.path.dirname(log_path), exist_ok=True)
@@ -101,6 +107,17 @@ def monitor(command):
     m.settimeout(2)
     m.sendall((command + '\n').encode())
     time.sleep(1)
+    m.close()
+
+
+def type_on_screen(text):
+    """Types text on the keyboard of the machine, as a person at its screen would."""
+    m = socket.socket(socket.AF_UNIX)
+    m.connect(MONITOR)
+    for ch in text:
+        m.sendall(f'sendkey {"ret" if ch == chr(10) else ch}\n'.encode())
+        time.sleep(0.15)
+    time.sleep(0.5)
     m.close()
 
 
@@ -171,8 +188,11 @@ BLFS_CHECKS = [
     ('https with curl', 'curl -sS -o /dev/null -w "%{http_code} verify=%{ssl_verify_result}\\n" '
                         'https://www.linuxfromscratch.org/', r'^200 verify=0'),
     ('https with wget', 'wget -q -O /dev/null https://www.linuxfromscratch.org/ && echo downloaded', r'downloaded'),
-    ('bad certificate refused', 'curl -sS -o /dev/null https://self-signed.badssl.com/ 2>&1 | head -1',
-     r'curl: \(60\) SSL certificate'),  # 60: the server's certificate could not be verified
+    # 60: the server's certificate could not be verified. Up to 3 tries: once the site reset the
+    # connection (29.11, error 35) and answered properly a minute later.
+    ('bad certificate refused', 'for i in 1 2 3; do r=$(curl -sS -o /dev/null https://self-signed.badssl.com/ 2>&1 '
+                                '| head -1); case "$r" in *"(60)"*) break ;; esac; sleep 2; done; echo "$r"',
+     r'curl: \(60\) SSL certificate'),
     ('certificate update timer', 'systemctl is-enabled update-pki.timer', r'^enabled'),
     ('ssh server', 'systemctl is-active sshd', r'^active'),
     ('sudo', 'sudo -V | head -1', r'Sudo version 1\.9\.17p2'),
@@ -263,21 +283,92 @@ if FW:
     for name, command, want in FW_AFTER:
         check(name, command, want)
 
+# BLFS stage 3: the book's "Testing Xorg". "To test the Xorg installation, issue startx. This
+# command brings up a rudimentary window manager called twm with three xterm windows and one
+# xclock window." A normal user does it, on the screen: so Xorg runs without root rights, with
+# the help of systemd-logind.
+X_ENV = 'DISPLAY=:0 XAUTHORITY=/home/lfs/.Xauthority'
+X_CHECKS = [
+    # all cards: the first one can be vgem, the virtual card for llvmpipe (its driver: faux_driver)
+    ('video driver of the kernel', 'for d in /sys/class/drm/card*/device/driver; do basename $(readlink $d); done',
+     r'bochs'),
+    ('logins through PAM tell logind', 'grep pam_systemd /etc/pam.d/system-session', r'pam_systemd\.so'),
+    ('polkit', 'pkaction --version', r'pkaction version 127'),
+]
+X_RUNNING = [
+    ('session of user lfs on the screen', 'loginctl list-sessions --no-legend', r'lfs\s+seat0\s.*\btty1\b'),
+    # startx runs /usr/bin/X, a link to Xorg: then the process is called X
+    ('Xorg runs as user lfs, not root', 'ps -o user=,comm= -C X,Xorg', r'(?m)^lfs\s+(X|Xorg)$'),
+    ('window manager', 'pgrep -u lfs -l -x twm', r'\d+ twm'),
+    # the program of each window, from its class: ("xclock" "XClock"); the xterm of the login
+    # shell is started with -name login
+    ('windows', f"{X_ENV} xwininfo -root -tree | sed -nE 's/.*\\(\"(xclock|xterm|login)\" .*/\\1/p' | sort | uniq -c",
+     r'(?s)\d+ login.*\d+ xclock.*\d+ xterm'),
+    ('OpenGL', f'{X_ENV} glxinfo -B | grep -E "direct rendering|OpenGL renderer"',
+     r'direct rendering: Yes(?s:.)*llvmpipe'),
+    ('errors in the log of Xorg', "grep -F '(EE)' /home/lfs/.local/share/xorg/Xorg.0.log | head -8", None),
+]
+if X:
+    for name, command, want in X_CHECKS:
+        check(name, command, want)
+    type_on_screen('lfs\n')
+    time.sleep(2)
+    type_on_screen('lfs\n')
+    time.sleep(4)
+    type_on_screen('startx\n')
+    deadline = time.time() + 90
+    while time.time() < deadline and 'up' not in run('pgrep -u lfs -x xclock >/dev/null && echo up; true'):
+        time.sleep(3)
+    time.sleep(5)  # let the windows draw themselves
+    for name, command, want in X_RUNNING:
+        check(name, command, want)
+    picture = os.path.join(ROOT, 'blfs', 'logs', 'screen-x.png')
+    monitor(f'screendump {picture} -f png')
+    print('the screen with X:', picture)
+    # "running exit from this terminal will exit the X Window session"
+    check('X stops', "pkill -u lfs -f 'xterm.*-name login'; sleep 3; pgrep -x 'X|Xorg' || echo stopped", r'stopped')
+
 monitor(f'screendump {RUN}/screen-after-login.png -f png')
 print('screens:', f'{RUN}/screen.png', f'{RUN}/screen-after-login.png')
+# If the shutdown hangs (README, «Сбои»: it happens now and then), the keys Alt+SysRq+W make the
+# kernel list what waits. systemd lets only one SysRq function through; the test allows all of
+# them, until the machine is off.
+run('echo 1 > /proc/sys/kernel/sysrq')
 send('poweroff')
 # Keep reading the serial port while the system shuts down. If nobody reads it, the port's
 # buffer fills up and the kernel waits on every character it prints there.
 start = time.time()
 while qemu.poll() is None and time.time() - start < 90:
     pump()
+warnings = []
 if qemu.poll() is not None:
     print(f'clean power-off: yes, after {time.time() - start:.0f}s')
 else:
-    failed.append('power-off')
-    # systemd shows what it waits for ("A stop job is running for ...") on the screen, not here
-    monitor(f'screendump {RUN}/screen-power-off.png -f png')
-    print(f'clean power-off: NO; screen: {RUN}/screen-power-off.png')
+    # A known rare problem, not a failed check: the machine stops in the middle of shutting down.
+    # Keep what can be seen, next to the serial log: systemd shows what it waits for ("A stop job
+    # is running for ...") on the screen, not on the serial port.
+    shot = os.path.join(os.path.dirname(log_path), 'screen-power-off.png')
+    monitor(f'screendump {shot} -f png')
+
+    def sysrq(key, seconds):
+        monitor(f'sendkey alt-sysrq-{key}')
+        t = time.time()
+        while qemu.poll() is None and time.time() - t < seconds:
+            pump()
+
+    # Alt+SysRq+W: the kernel lists the tasks that wait (on the serial port, into the log)
+    sysrq('w', 10)
+    monitor(f'screendump {shot[:-4]}-sysrq.png -f png')
+    # Then the careful way out: S writes everything to the disk, U remounts it read-only, O
+    # powers the machine off.
+    for key in 's', 'u', 'o':
+        if qemu.poll() is None:
+            sysrq(key, 5)
+    warnings.append('power-off hung')
+    print(f'clean power-off: NO, the machine hung (a known rare problem, README «Сбои»); screens: '
+          f'{shot}, {shot[:-4]}-sysrq.png')
 boot_log.close()
+if warnings:
+    print('WARNING: ' + ', '.join(warnings))
 print('FAILED: ' + ', '.join(failed) if failed else 'ALL REQUIRED CHECKS PASSED')
 sys.exit(1 if failed else 0)

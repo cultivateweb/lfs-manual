@@ -7,10 +7,21 @@ set -e
 stage=$1 script=$2 sources=$3 tarball=$4
 if [ "$tarball" != - ]; then
   cd "$sources"
-  top=$(tar -tf "$tarball" | head -n1 | cut -d/ -f1)
-  case "$top" in ''|.|..) echo "bad top directory in $tarball: '$top'"; exit 1 ;; esac
-  rm -rf "$top"
-  tar -xf "$tarball"
+  case "$tarball" in
+    *.zip)
+      # BLFS, DocBook-4.5 XML DTD: "The package source is distributed in zip format and you can
+      # use the python3 -m zipfile -e <name>.zip <name> command to extract it."
+      top=${tarball%.zip}
+      rm -rf "$top"
+      python3 -m zipfile -e "$tarball" "$top"
+      ;;
+    *)
+      top=$(tar -tf "$tarball" | head -n1 | cut -d/ -f1)
+      case "$top" in ''|.|..) echo "bad top directory in $tarball: '$top'"; exit 1 ;; esac
+      rm -rf "$top"
+      tar -xf "$tarball"
+      ;;
+  esac
   cd "$top"
   . "$script"
   cd "$sources"

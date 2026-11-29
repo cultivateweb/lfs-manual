@@ -16,6 +16,12 @@ STATE=$B/state
 SRC=/sources/blfs                                 # BLFS sources, as the LFS system sees them
 mkdir -p "$LOGS" "$STATE"
 rm -f "$LOGS/FAILED" "$LOGS/FINISHED"
+# Ninja starts as many jobs as there are cores, and a big C++ build needs up to 2 GB for each:
+# LLVM with 12 jobs in 11 GB ran out of memory. The LFS book's Ninja (chapter 8) reads NINJAJOBS
+# for this: here one job per 2 GB of memory, but not more than there are cores.
+NINJAJOBS=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 2097152 ))
+[ "$NINJAJOBS" -ge 1 ] || NINJAJOBS=1
+[ "$NINJAJOBS" -le "$(nproc)" ] || NINJAJOBS=$(nproc)
 
 # LFS book 7.3, safe to repeat.
 mount_vkfs() {
@@ -63,6 +69,7 @@ while IFS=$'\t' read -r name stage tarball; do
           PS1='(lfs chroot) \u:\w\$ ' \
           PATH=/usr/bin:/usr/sbin \
           MAKEFLAGS="-j$(nproc)" \
+          NINJAJOBS="$NINJAJOBS" \
           TESTSUITEFLAGS="-j$(nproc)" \
           /bin/bash --login /sources/$NAME/step.sh chroot "/sources/$NAME/steps/$name.sh" $SRC "$tarball"
         ;;
@@ -74,6 +81,7 @@ while IFS=$'\t' read -r name stage tarball; do
           PS1='\u:\w\$ ' \
           PATH=/usr/bin:/usr/sbin \
           MAKEFLAGS="-j$(nproc)" \
+          NINJAJOBS="$NINJAJOBS" \
           TESTSUITEFLAGS="-j$(nproc)" \
           /bin/bash --login $B/step.sh system "$B/steps/$name.sh" $SRC "$tarball"
         ;;
