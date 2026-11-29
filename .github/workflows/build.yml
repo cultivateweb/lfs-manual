@@ -1,0 +1,91 @@
+# Full build on GitHub's machines: LFS, then BLFS stages 1 and 2, each with its boot test.
+# Started by hand: the Actions tab, «Полная сборка», Run workflow (or: gh workflow run build.yml).
+# A job may run at most 6 hours, so LFS goes in up to four parts (lfs-part.yml). Between the
+# parts the virtual machine disks travel as the artifact vm-state, kept for two days.
+# The result: the artifact lfs-disk (the finished system, a compressed qcow2 disk) and the logs.
+name: Полная сборка
+on:
+  workflow_dispatch:
+    inputs:
+      first_part_minutes:
+        description: Через сколько минут остановить первую часть LFS (меньше — чтобы быстро проверить переход между частями)
+        type: number
+        default: 240
+permissions:
+  contents: read
+jobs:
+  lfs-1:
+    name: LFS, часть 1
+    uses: ./.github/workflows/lfs-part.yml
+    with:
+      part: 1
+      minutes: ${{ inputs.first_part_minutes }}
+  lfs-2:
+    name: LFS, часть 2
+    needs: lfs-1
+    if: needs.lfs-1.outputs.state == 'stopped'
+    uses: ./.github/workflows/lfs-part.yml
+    with:
+      part: 2
+      minutes: 240
+  lfs-3:
+    name: LFS, часть 3
+    needs: lfs-2
+    if: needs.lfs-2.outputs.state == 'stopped'
+    uses: ./.github/workflows/lfs-part.yml
+    with:
+      part: 3
+      minutes: 240
+  lfs-4:
+    name: LFS, часть 4
+    needs: lfs-3
+    if: needs.lfs-3.outputs.state == 'stopped'
+    uses: ./.github/workflows/lfs-part.yml
+    with:
+      part: 4
+      minutes: 240
+  blfs:
+    name: Проверки LFS, BLFS этапы 1 и 2
+    needs: [lfs-1, lfs-2, lfs-3, lfs-4]
+    if: >-
+      !cancelled() && (needs.lfs-1.outputs.state == 'finished' || needs.lfs-2.outputs.state == 'finished' ||
+      needs.lfs-3.outputs.state == 'finished' || needs.lfs-4.outputs.state == 'finished')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      VM_CPUS: 4
+    steps:
+      - uses: actions/checkout@v7
+      - name: QEMU и KVM
+        run: scripts/ci/prepare.sh
+      - name: Скачать диски
+        uses: actions/download-artifact@v8
+        with:
+          name: vm-state
+          path: ci-state
+      - name: Распаковать диски
+        run: scripts/ci/unpack.sh ci-state && rm -rf ci-state
+      - name: Проверки и BLFS
+        run: scripts/ci/blfs.sh
+      - name: Сжать готовую систему
+        run: |
+          mkdir -p lfs-disk
+          qemu-img convert -c -O qcow2 -o compression_type=zstd vm/lfs.qcow2 lfs-disk/lfs.qcow2
+          ls -lh lfs-disk
+      - name: Выложить готовую систему
+        uses: actions/upload-artifact@v7
+        with:
+          name: lfs-disk
+          path: lfs-disk
+          compression-level: 0
+          retention-days: 7
+      - name: Сохранить журналы
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-blfs
+          path: |
+            logs/lfs-boot-serial.log
+            blfs/logs
+          if-no-files-found: ignore
+          retention-days: 30

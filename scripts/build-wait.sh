@@ -1,11 +1,11 @@
 #!/bin/bash
-# Waits until the build fails, finishes, or reaches the given step number.
+# Waits until the build fails, finishes, stops (build/driver.sh, STOP), or reaches the given step.
 # Usage: scripts/build-wait.sh [step-name, for example 043-ch7-backup]
 source "$(dirname "$0")/vm-common.sh"
 target=${1:-}
 misses=0
 while :; do
-  if r=$(build_ssh "B=$BUILD_REMOTE; [ -e \$B/logs/FAILED ] && echo FAILED; [ -e \$B/logs/FINISHED ] && echo FINISHED; [ -n '$target' ] && [ -e \$B/state/$target ] && echo REACHED; true" 2>/dev/null); then
+  if r=$(build_ssh "B=$BUILD_REMOTE; [ -e \$B/logs/FAILED ] && echo FAILED; [ -e \$B/logs/FINISHED ] && echo FINISHED; [ -e \$B/logs/STOPPED ] && echo STOPPED; [ -n '$target' ] && [ -e \$B/state/$target ] && echo REACHED; true" 2>/dev/null); then
     misses=0
     if [ -n "$r" ]; then echo "$r"; "$(dirname "$0")/build-status.sh" 4; exit 0; fi
   else

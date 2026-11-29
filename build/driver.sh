@@ -1,6 +1,8 @@
 #!/bin/bash
 # Runs build/plan.tsv on the builder VM, step by step. Finished steps are remembered,
 # so running it again continues from the first unfinished step.
+# To stop between two steps: touch /opt/lfs-build/STOP. The driver then stops before its next
+# step and writes logs/STOPPED; the next run goes on from that step.
 export LFS=/mnt/lfs
 export TERM=xterm
 umask 022
@@ -8,7 +10,7 @@ B=/opt/lfs-build
 LOGS=$B/logs
 STATE=$B/state
 mkdir -p "$LOGS" "$STATE"
-rm -f "$LOGS/FAILED" "$LOGS/FINISHED"
+rm -f "$LOGS/FAILED" "$LOGS/FINISHED" "$LOGS/STOPPED" "$B/STOP"
 
 # Book 7.3, safe to repeat after a reboot or after the backup step unmounted everything.
 mount_vkfs() {
@@ -32,6 +34,12 @@ copy_for_chroot() {
 
 while IFS=$'\t' read -r name stage tarball; do
   [ -e "$STATE/$name" ] && continue
+  if [ -e "$B/STOP" ]; then
+    rm -f "$B/STOP"
+    echo "$(date '+%F %T') STOP   before $name" >> "$LOGS/progress.log"
+    echo "$name" > "$LOGS/STOPPED"
+    exit 0
+  fi
   echo "$(date '+%F %T') START  $name" >> "$LOGS/progress.log"
   start=$(date +%s)
   log="$LOGS/$name.log"

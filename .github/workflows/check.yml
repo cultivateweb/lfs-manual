@@ -21,7 +21,7 @@ jobs:
         run: scripts/get-books.sh
       - name: Сценарии без ошибок записи
         run: |
-          for f in scripts/*.sh build/*.sh build/steps/*.sh blfs/driver/*.sh blfs/build*/steps/*.sh; do
+          for f in scripts/*.sh scripts/ci/*.sh build/*.sh build/steps/*.sh blfs/driver/*.sh blfs/build*/steps/*.sh; do
             bash -n "$f"
           done
           python3 -I -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) for f in sys.argv[1:]]' scripts/*.py

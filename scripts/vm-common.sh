@@ -2,6 +2,10 @@
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VM="$ROOT/vm"
 SSH_PORT=2260
+# Cores and memory of the virtual machines (vm-start.sh, lfs-start.sh). A GitHub machine has 4
+# cores, so the build there runs with VM_CPUS=4.
+VM_CPUS=${VM_CPUS:-12}
+VM_MEM=${VM_MEM:-8G}
 SSH_OPTS=(-F /dev/null -i "$VM/ssh/id_ed25519" -p "$SSH_PORT"
           -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
           -o ConnectTimeout=5 -o ServerAliveInterval=30

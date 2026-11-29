@@ -1,0 +1,69 @@
+# One part of the LFS build, called from build.yml: continue the build for at most `minutes`
+# minutes, then stop between two steps and hand the disks on as the artifact vm-state.
+name: LFS, одна часть
+on:
+  workflow_call:
+    inputs:
+      part:
+        type: number
+        required: true
+      minutes:
+        type: number
+        required: true
+    outputs:
+      state:
+        description: finished, stopped or failed
+        value: ${{ jobs.part.outputs.state }}
+permissions:
+  contents: read
+jobs:
+  part:
+    name: Сборка
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      VM_CPUS: 4
+    outputs:
+      state: ${{ steps.build.outputs.state }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: QEMU и KVM
+        run: scripts/ci/prepare.sh
+      - name: Создать сборочную машину
+        if: inputs.part == 1
+        run: scripts/vm-create.sh
+      - name: Скачать диски прошлой части
+        if: inputs.part > 1
+        uses: actions/download-artifact@v8
+        with:
+          name: vm-state
+          path: ci-state
+      - name: Распаковать диски
+        if: inputs.part > 1
+        run: scripts/ci/unpack.sh ci-state && rm -rf ci-state
+      - name: Собирать
+        id: build
+        run: STOP_AFTER_MIN=${{ inputs.minutes }} scripts/ci/lfs-part.sh
+      - name: Упаковать диски
+        if: steps.build.outputs.state == 'stopped' || steps.build.outputs.state == 'finished'
+        run: scripts/ci/pack.sh ci-state
+      - name: Передать диски дальше
+        if: steps.build.outputs.state == 'stopped' || steps.build.outputs.state == 'finished'
+        uses: actions/upload-artifact@v7
+        with:
+          name: vm-state
+          path: ci-state
+          overwrite: true
+          compression-level: 0
+          retention-days: 2
+      - name: Сохранить журналы
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-lfs-part-${{ inputs.part }}
+          path: logs/build
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Сборка упала
+        if: steps.build.outputs.state == 'failed'
+        run: exit 1

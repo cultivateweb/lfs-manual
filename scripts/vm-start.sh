@@ -7,7 +7,7 @@ cd "$VM"
 if [ -e builder.pid ] && kill -0 "$(cat builder.pid)" 2>/dev/null; then echo 'already running'; exit 0; fi
 nice -n 15 qemu-system-x86_64 \
   -name lfs-builder \
-  -machine q35,accel=kvm -cpu host -smp 12 -m 8G \
+  -machine q35,accel=kvm -cpu host -smp "$VM_CPUS" -m "$VM_MEM" \
   -drive file=builder.qcow2,if=virtio,format=qcow2,discard=unmap \
   -drive file=lfs.qcow2,if=virtio,format=qcow2,discard=unmap \
   -drive file=seed.iso,if=virtio,format=raw,readonly=on \
