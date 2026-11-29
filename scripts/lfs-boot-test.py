@@ -45,7 +45,8 @@ qemu = subprocess.Popen([
     '-display', 'none',
     '-serial', f'unix:{SERIAL},server,nowait',
     '-monitor', f'unix:{MONITOR},server,nowait',
-])
+    # for the graphics test, the same mouse as in scripts/run-lfs.sh: a USB tablet
+] + (['-device', 'qemu-xhci', '-device', 'usb-tablet'] if X else []))
 
 log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage3.log') if X else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage2.log') if FW else \
@@ -300,6 +301,8 @@ X_RUNNING = [
     # startx runs /usr/bin/X, a link to Xorg: then the process is called X
     ('Xorg runs as user lfs, not root', 'ps -o user=,comm= -C X,Xorg', r'(?m)^lfs\s+(X|Xorg)$'),
     ('window manager', 'pgrep -u lfs -l -x twm', r'\d+ twm'),
+    ('mouse: the USB tablet', 'grep -o "input driver .libinput. for .QEMU QEMU USB Tablet." '
+                              '/home/lfs/.local/share/xorg/Xorg.0.log', r"input driver 'libinput' for 'QEMU QEMU USB Tablet'"),
     # the program of each window, from its class: ("xclock" "XClock"); the xterm of the login
     # shell is started with -name login
     ('windows', f"{X_ENV} xwininfo -root -tree | sed -nE 's/.*\\(\"(xclock|xterm|login)\" .*/\\1/p' | sort | uniq -c",
