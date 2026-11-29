@@ -1,5 +1,8 @@
 # BLFS sources of this stage go to /sources/blfs. The LFS system downloads them itself, with the
 # wget it got in stage 1, and checks each file against the MD5 sum the book gives on its page.
+# xscreensaver-6.15.tar.gz is gone from the address on its page:
+#   https://www.jwz.org/xscreensaver/xscreensaver-6.15.tar.gz
+# It comes from the BLFS package server instead, as the book says (MOVED in gen_blfs.py).
 mkdir -pv /sources/blfs
 cd /sources/blfs
 cat > md5sums.stage5 << "EOF"
@@ -77,7 +80,7 @@ f14bed7f804e843189ffa7021141addd  gnome-icon-theme-3.12.0.tar.xz  https://downlo
 8789870145b82f5ba4f35c8a6522db2e  xfdesktop-4.20.2.tar.bz2  https://archive.xfce.org/src/xfce/xfdesktop/4.20/xfdesktop-4.20.2.tar.bz2
 e74cfb30b6e9ebf9cbaac0827dd534e3  xfwm4-4.20.0.tar.bz2  https://archive.xfce.org/src/xfce/xfwm4/4.20/xfwm4-4.20.0.tar.bz2
 06a4fff9179a98ea32ef41b6d83f6b19  glu-9.0.3.tar.xz  https://archive.mesa3d.org/glu/glu-9.0.3.tar.xz
-65cd8d94841019763e1246df097612ff  xscreensaver-6.15.tar.gz  https://www.jwz.org/xscreensaver/xscreensaver-6.15.tar.gz
+65cd8d94841019763e1246df097612ff  xscreensaver-6.15.tar.gz  https://ftp.osuosl.org/pub/blfs/conglomeration/xscreensaver/xscreensaver-6.15.tar.gz
 61f56055b9d4564ad29bab799222e386  accountsservice-26.27.3.tar.bz2  https://gitlab.freedesktop.org/accountsservice/accountsservice/-/archive/26.27.3/accountsservice-26.27.3.tar.bz2
 50ecad37c8342fb4a52f590db7530621  polkit-gnome-0.105.tar.xz  https://download.gnome.org/sources/polkit-gnome/0.105/polkit-gnome-0.105.tar.xz
 83e8d2ee60fd4fa963f379f01a263bfd  polkit-gnome-0.105-consolidated_fixes-1.patch  https://www.linuxfromscratch.org/patches/blfs/13.1/polkit-gnome-0.105-consolidated_fixes-1.patch

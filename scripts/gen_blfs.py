@@ -273,6 +273,14 @@ OWN_MD5 = {
     'libcanberra-0.30-wayland-1.patch': '63b8aa3272610d39c3114ffee292f1bc',
     'polkit-gnome-0.105-consolidated_fixes-1.patch': '83e8d2ee60fd4fa963f379f01a263bfd',
 }
+# Files gone from the address their page gives: xscreensaver's site keeps only its newest version
+# (404 on 2026-11-29). The book, "Getting the Source Packages": the BLFS package servers (its
+# download page lists ftp.osuosl.org/pub/blfs) "have all the sources of the exact versions of the
+# packages used in BLFS. If you can't find the BLFS package you need at the listed addresses, get it
+# from these sites." The MD5 sum checked is still the book's.
+MOVED = {
+    'xscreensaver-6.15.tar.gz': 'https://ftp.osuosl.org/pub/blfs/conglomeration/xscreensaver/xscreensaver-6.15.tar.gz',
+}
 # The page "TTF and OTF fonts" installs "the Dejavu fonts" as its example, and xterm needs "a
 # monospace TTF or OTF font such as Dejavu fonts". The book links to their download folder only:
 # this is the newest release there; its MD5 sum was computed from the official file on 2026-11-29.
@@ -593,7 +601,10 @@ def sources_step(n, where, dls):
     """Download the sources of stage n and check them against the book's MD5 sums: in Debian
     for stage 1 (where = root), in the LFS system itself later on (where = system)."""
     downloads.extend(dls)
-    lines = '\n'.join(f'{d["md5"]}  {d["file"]}  {d["url"]}' for d in dls)
+    lines = '\n'.join(f'{d["md5"]}  {d["file"]}  {MOVED.get(d["file"], d["url"])}' for d in dls)
+    moved = ''.join(f'# {d["file"]} is gone from the address on its page:\n#   {d["url"]}\n'
+                    f'# It comes from the BLFS package server instead, as the book says (MOVED in gen_blfs.py).\n'
+                    for d in dls if d['file'] in MOVED)
     if where == 'root':
         intro = f'''# BLFS sources of this stage go to {SRC} inside the LFS system. Each file is checked
 # against the MD5 sum the book gives on its page.'''
@@ -603,7 +614,7 @@ def sources_step(n, where, dls):
 # wget it got in stage 1, and checks each file against the MD5 sum the book gives on its page.'''
         path = SRC
     add('sources', where, None, f'''{intro}
-mkdir -pv {path}
+{moved}mkdir -pv {path}
 cd {path}
 cat > md5sums.stage{n} << "EOF"
 {lines}
@@ -864,6 +875,10 @@ def stage5():
                     f'# The second build: now with {CIRCULAR[sid]} (CIRCULAR in gen_blfs.py).\n')
         add(sid, 'system', tarballs[sid], header(by_id[sid]) + note + render(sid, wanted))
 
+
+for file in MOVED:
+    if not any(d['file'] == file for sec in secs for d in sec.get('downloads', [])):
+        sys.exit(f'MOVED: no page downloads {file}')
 
 if stage == 1:
     stage1()
