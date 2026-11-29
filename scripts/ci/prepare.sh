@@ -9,6 +9,7 @@ sudo udevadm trigger --name-match=kvm
 sudo apt-get update -q
 sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils seabios ipxe-qemu genisoimage zstd
 ls -l /dev/kvm
+grep -m1 'model name' /proc/cpuinfo  # this machine's processor: each job may get another one
 nproc
 free -h
 df -h .

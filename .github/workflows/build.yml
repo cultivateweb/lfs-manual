@@ -57,6 +57,7 @@ jobs:
     timeout-minutes: 240
     env:
       VM_CPUS: 4
+      VM_CPU_MODEL: 'Haswell-v2,-pcid'  # one processor model on every GitHub machine: see vm-common.sh
     steps:
       - uses: actions/checkout@v7
       - name: QEMU и KVM
@@ -109,6 +110,7 @@ jobs:
     timeout-minutes: 350
     env:
       VM_CPUS: 4
+      VM_CPU_MODEL: 'Haswell-v2,-pcid'  # one processor model on every GitHub machine: see vm-common.sh
       VM_MEM: 10G
     steps:
       - uses: actions/checkout@v7

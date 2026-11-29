@@ -15,7 +15,7 @@ fi
 # need to catch it in the window (Ctrl+Alt+G lets it go).
 exec qemu-system-x86_64 \
   -name 'Linux From Scratch' \
-  -machine q35,accel=kvm -cpu host -smp 4 -m 4G \
+  -machine q35,accel=kvm -cpu "$VM_CPU_MODEL" -smp 4 -m 4G \
   -drive file=lfs.qcow2,if=virtio,format=qcow2,discard=unmap \
   -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$LFS_SSH_PORT-:22 \
   -device qemu-xhci -device usb-tablet \

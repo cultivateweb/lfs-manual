@@ -10,7 +10,7 @@ if [ -e lfs.pid ] && kill -0 "$(cat lfs.pid)" 2>/dev/null; then echo 'already ru
 # QEMU refuses to start if another machine (the builder, the window) already uses the disk.
 nice -n 15 qemu-system-x86_64 \
   -name lfs \
-  -machine q35,accel=kvm -cpu host -smp "$VM_CPUS" -m "$VM_MEM" \
+  -machine q35,accel=kvm -cpu "$VM_CPU_MODEL" -smp "$VM_CPUS" -m "$VM_MEM" \
   -drive file=lfs.qcow2,if=virtio,format=qcow2,discard=unmap \
   -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$LFS_SSH_PORT-:22 \
   -display none -serial file:lfs-console.log \

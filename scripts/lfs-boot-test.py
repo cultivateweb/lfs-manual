@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the finished LFS disk with no window and checks it through the serial port.
 
-Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x | --xfce]
+Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x | --xfce | --volman]
   --blfs  also check what BLFS stage 1 added: certificates, https downloads, sudo, and SSH
           logins from this laptop. The serial log then goes to blfs/logs/boot-serial.log.
   --fw    the same, and also the firewall of BLFS stage 2: a test server inside the system must
@@ -15,6 +15,13 @@ Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x | --xfce]
           of stage 5 instead of twm: user lfs logs in on the screen and types the book's commands
           from "Starting Xfce4" (page xfce4-session). The picture goes to blfs/logs/screen-xfce.png,
           the serial log to blfs/logs/boot-serial-stage5.log.
+  --volman  the checks of --xfce, and also BLFS stage 6: the new kernel's options, GnuPG, GTK 4, the
+          Vulkan driver of Mesa, PipeWire, UDisks and thunar-volman. In the desktop a GTK 4 program
+          starts, and a USB stick is plugged into the machine (through QEMU's monitor). User lfs has
+          switched on what thunar-volman's settings call "Mount removable drives when hot-plugged"
+          and "Browse removable media when inserted": the stick must be mounted by it and opened in
+          Thunar. The picture goes to blfs/logs/screen-volman.png, the serial log to
+          blfs/logs/boot-serial-stage6.log.
 Prints what the system answers. Exit code 0 means every required check passed.
 """
 import atexit
@@ -35,14 +42,16 @@ for path in (SERIAL, MONITOR):
     if os.path.exists(path):
         os.unlink(path)
 
-XFCE = '--xfce' in sys.argv[1:]
+VOLMAN = '--volman' in sys.argv[1:]
+XFCE = '--xfce' in sys.argv[1:] or VOLMAN
 X = '--x' in sys.argv[1:] or XFCE
 FW = '--fw' in sys.argv[1:] or X
 BLFS = '--blfs' in sys.argv[1:] or FW
 SSH_PORT = 2261  # the same as LFS_SSH_PORT in vm-common.sh
 FW_PORT = 2262   # this laptop's port that leads to port 8000 inside, where the firewall lets nothing in
 qemu = subprocess.Popen([
-    'qemu-system-x86_64', '-name', 'lfs-test', '-machine', 'q35,accel=kvm', '-cpu', 'host',
+    'qemu-system-x86_64', '-name', 'lfs-test', '-machine', 'q35,accel=kvm',
+    '-cpu', os.environ.get('VM_CPU_MODEL', 'host'),  # as in vm-common.sh
     '-smp', '4', '-m', '4G',
     '-drive', f'file={VM}/lfs.qcow2,if=virtio,format=qcow2,discard=unmap',
     '-nic', f'user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22,'
@@ -53,7 +62,8 @@ qemu = subprocess.Popen([
     # for the graphics test, the same mouse as in scripts/run-lfs.sh: a USB tablet
 ] + (['-device', 'qemu-xhci', '-device', 'usb-tablet'] if X else []))
 
-log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage5.log') if XFCE else \
+log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage6.log') if VOLMAN else \
+    os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage5.log') if XFCE else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage3.log') if X else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage2.log') if FW else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial.log') if BLFS else \
@@ -380,8 +390,72 @@ XFCE_RUNNING = [
                      'sleep 3 && pgrep -u lfs -x xfce4-notifyd >/dev/null && echo shown', r'shown'),
     ('errors in the log of Xorg', "grep -F '(EE)' /home/lfs/.local/share/xorg/Xorg.0.log | head -8", None),
 ]
+# BLFS stage 6, thunar-volman and what it needs.
+VOLMAN_CHECKS = [
+    # the kernel of stage 6: the options asked for are built in (scripts/config --enable)
+    ('FUSE in the kernel (page Fuse)', 'grep -w fuse /proc/filesystems', r'\bfuse\b'),
+    ('device mapper targets (pages LVM2, cryptsetup)', 'dmsetup targets | cut -d" " -f1 | sort | tr "\\n" " "; echo',
+     r'(?=.*\bcrypt\b)(?=.*\bsnapshot\b)(?=.*\bthin-pool\b)(?=.*\bcache\b)'),
+    ('UDMABUF (page GTK 4)', 'ls /dev/udmabuf', r'/dev/udmabuf'),
+    ('GnuPG', 'gpg --version | head -1', r'gpg \(GnuPG\) 2\.5\.21'),
+    ('GTK 4', 'pkg-config --modversion gtk4', r'4\.22\.4'),
+    # Mesa again, after Vulkan-Loader: the driver swrast is called lavapipe (lvp)
+    ('Vulkan driver of Mesa', 'ls /usr/share/vulkan/icd.d', r'lvp_icd'),
+    ('PipeWire', 'pipewire --version | tail -1', r'1\.6\.8'),
+    # the page Wireplumber: "enable the systemd user units"
+    ('sound starts with a session', 'systemctl --global is-enabled pipewire.socket pipewire-pulse.socket '
+                                    'wireplumber.service | tr "\\n" " "; echo', r'(?m)^enabled enabled enabled'),
+    ('UDisks sees the disk', 'udisksctl status', r'\bvda\b'),
+]
+# The stick: a small file system with one file, made here. Plugged in and out through QEMU's monitor.
+STICK = RUN + '/stick.img'
+STICK_PLUG = [f'drive_add 0 if=none,id=stick,format=raw,file={STICK}',
+              'device_add usb-storage,id=stick,drive=stick,removable=on']
+VOLMAN_RUNNING = [
+    # it needs a display even to say its version
+    ('thunar-volman', f'{X_ENV} thunar-volman --version | head -1', r'thunar-volman 4\.20\.0'),
+    # Thunar, started by the session, runs thunar-volman for each new device ("misc-volume-management",
+    # on by default)
+    ('Thunar watches for new devices', "pgrep -u lfs -fi 'thunar --daemon' >/dev/null && echo runs", r'runs'),
+    ('volume monitor of Gvfs', 'pgrep -u lfs -f gvfs-udisks2-volume-monitor >/dev/null && echo runs', r'runs'),
+    # the user's own systemd, which starts PipeWire, listens in XDG_RUNTIME_DIR
+    ('sound server of the session', 'sudo -u lfs env XDG_RUNTIME_DIR=/run/user/$(id -u lfs) systemctl --user '
+                                    'is-active pipewire.socket pipewire-pulse.socket | tr "\\n" " "; echo',
+     r'(?m)^active active'),
+    # setsid: the program must stay when the command that started it ends. A message of the kernel may
+    # come first on the console: the count is looked for as a line of its own.
+    ('a GTK 4 program on the screen', XFCE_BUS + " sh -c 'setsid -f gtk4-demo >/dev/null 2>&1; sleep 10; "
+                                      "xwininfo -root -tree | grep -c -E \"gtk4-demo|GTK Demo\"'",
+     r'(?m)^[1-9]\d*$'),
+    # what thunar-volman-settings sets: "Mount removable drives when hot-plugged" and "Browse removable
+    # media when inserted"; both are off until the user switches them on
+    ('switched on: mount drives when plugged in, and open them',
+     XFCE_BUS + " sh -c 'xfconf-query -c thunar-volman -p /automount-drives/enabled -n -t bool -s true && "
+                "xfconf-query -c thunar-volman -p /autobrowse/enabled -n -t bool -s true && "
+                "xfconf-query -c thunar-volman -l -v'",
+     r'(?s)(?=.*/automount-drives/enabled\s+true)(?=.*/autobrowse/enabled\s+true)'),
+]
+VOLMAN_PLUGGED = [
+    # thunar-volman waits 5 seconds before it mounts; UDisks mounts into /run/media/<user>/<label>
+    ('the stick is mounted by thunar-volman',
+     'for i in $(seq 45); do m=$(findmnt -n -o TARGET -S LABEL=LFSTEST) && break; sleep 1; done; '
+     'echo "$m"; cat "$m/hello.txt"', r'/run/media/lfs/LFSTEST\n(?:\[[^\n]*\n)*hello from the USB stick'),
+    ('Gvfs lists it', XFCE_BUS + ' gio mount -l | grep -o "LFSTEST.*" | head -2', r'LFSTEST'),
+    ('opened in Thunar', f'sleep 3; {X_ENV} xwininfo -root -tree | grep -c LFSTEST', r'(?m)^[1-9]\d*$'),
+]
+VOLMAN_AFTER = [
+    ('the user unmounts it', XFCE_BUS + ' gio mount -u "$(findmnt -n -o TARGET -S LABEL=LFSTEST)"; sleep 2; '
+                             'findmnt -S LABEL=LFSTEST || echo unmounted', r'unmounted'),
+]
+if VOLMAN:
+    content = RUN + '/stick'
+    subprocess.run(['rm', '-rf', content, STICK], check=True)
+    os.makedirs(content)
+    with open(content + '/hello.txt', 'w') as f:
+        f.write('hello from the USB stick\n')
+    subprocess.run(['mke2fs', '-q', '-t', 'ext4', '-L', 'LFSTEST', '-d', content, STICK, '16M'], check=True)
 if XFCE:
-    for name, command, want in X_CHECKS + GIT_CHECKS + XFCE_CHECKS:
+    for name, command, want in X_CHECKS + GIT_CHECKS + XFCE_CHECKS + (VOLMAN_CHECKS if VOLMAN else []):
         check(name, command, want)
     type_on_screen('lfs\n')
     time.sleep(2)
@@ -396,8 +470,21 @@ if XFCE:
     for name, command, want in XFCE_RUNNING:
         check(name, command, want)
     picture = os.path.join(ROOT, 'blfs', 'logs', 'screen-xfce.png')
+    if VOLMAN:
+        for name, command, want in VOLMAN_RUNNING:
+            check(name, command, want)
+        for command in STICK_PLUG:
+            monitor(command)
+        for name, command, want in VOLMAN_PLUGGED:
+            check(name, command, want)
+        picture = os.path.join(ROOT, 'blfs', 'logs', 'screen-volman.png')
     monitor(f'screendump {picture} -f png')
     print('the screen with Xfce:', picture)
+    if VOLMAN:
+        for name, command, want in VOLMAN_AFTER:
+            check(name, command, want)
+        monitor('device_del stick')
+        run('pkill -u lfs -x gtk4-demo; true')
     check('Xfce stops when the user logs out',
           XFCE_BUS + " xfce4-session-logout --logout --fast; for i in $(seq 30); do pgrep -x 'X|Xorg' >/dev/null "
           "|| break; sleep 1; done; pgrep -x 'X|Xorg' || echo stopped", r'stopped')

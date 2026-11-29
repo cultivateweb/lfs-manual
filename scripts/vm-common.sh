@@ -6,6 +6,15 @@ SSH_PORT=2260
 # cores, so the build there runs with VM_CPUS=4.
 VM_CPUS=${VM_CPUS:-12}
 VM_MEM=${VM_MEM:-8G}
+# The processor the machines show to the system inside. At home it is this computer's own
+# ("host"). On GitHub one job may get a machine with another processor than the job before it,
+# and the book builds some programs for the processor they are built on: libffi with
+# --with-gcc-arch=native, GMP with the code it picks for that processor. Moved to a processor
+# without those instructions, such a program stops with "Illegal instruction". So on GitHub every
+# machine shows one model, whose instructions every GitHub machine has: VM_CPU_MODEL=Haswell-v2,-pcid
+# (.github/workflows). Without pcid: only the kernel uses it, and KVM on AMD processors does not
+# give it.
+VM_CPU_MODEL=${VM_CPU_MODEL:-host}
 SSH_OPTS=(-F /dev/null -i "$VM/ssh/id_ed25519" -p "$SSH_PORT"
           -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
           -o ConnectTimeout=5 -o ServerAliveInterval=30

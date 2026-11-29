@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 355
     env:
       VM_CPUS: 4
+      VM_CPU_MODEL: 'Haswell-v2,-pcid'  # one processor model on every GitHub machine: see vm-common.sh
     outputs:
       state: ${{ steps.build.outputs.state }}
     steps:
