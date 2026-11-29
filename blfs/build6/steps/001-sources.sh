@@ -1,5 +1,8 @@
 # BLFS sources of this stage go to /sources/blfs. The LFS system downloads them itself, with the
 # wget it got in stage 1, and checks each file against the MD5 sum the book gives on its page.
+# libaio-0.3.113.tar.gz is gone from the address on its page:
+#   https://releases.pagure.org/libaio/libaio-0.3.113.tar.gz
+# It comes from the BLFS package server instead, as the book says (MOVED in gen_blfs.py).
 mkdir -pv /sources/blfs
 cd /sources/blfs
 cat > md5sums.stage6 << "EOF"
@@ -70,7 +73,7 @@ d99550c41db721f4a7f302bd95eef5c2  gnome-desktop-44.5.tar.xz  https://download.gn
 01da4445b5b16801c6dcc7d8945b4cc4  gcr-4.4.0.1.tar.xz  https://download.gnome.org/sources/gcr/4.4/gcr-4.4.0.1.tar.xz
 aa7629e8f73662a762f64c444b901055  libcdio-2.1.0.tar.bz2  https://ftpmirror.gnu.org/libcdio/libcdio-2.1.0.tar.bz2
 02af739e2f0c33cb4fd9480bab690548  libcdio-paranoia-10.2+2.0.2.tar.bz2  https://ftpmirror.gnu.org/libcdio/libcdio-paranoia-10.2+2.0.2.tar.bz2
-7d5be185f20eeaae15e267419950aaf7  libaio-0.3.113.tar.gz  https://releases.pagure.org/libaio/libaio-0.3.113.tar.gz
+7d5be185f20eeaae15e267419950aaf7  libaio-0.3.113.tar.gz  https://ftp.osuosl.org/pub/blfs/conglomeration/libaio/libaio-0.3.113.tar.gz
 1cfc17fcbdc5103492b4504c5ddaa274  LVM2.2.03.42.tgz  https://sourceware.org/ftp/lvm2/LVM2.2.03.42.tgz
 eaa2135fddb6eb03f2c87ee1823e5a78  popt-1.19.tar.gz  https://ftp.osuosl.org/pub/rpm/popt/releases/popt-1.x/popt-1.19.tar.gz
 a9a19068e4db32f77c0ab95c378ab290  cryptsetup-2.8.7.tar.xz  https://www.kernel.org/pub/linux/utils/cryptsetup/v2.8/cryptsetup-2.8.7.tar.xz

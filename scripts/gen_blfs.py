@@ -400,13 +400,14 @@ OWN_MD5 = {
     'lua-5.4.8-shared_library-1.patch': 'dd9bafa25310f188f711b2670275e0cc',
     'libcdio-paranoia-10.2+2.0.2.tar.bz2': '02af739e2f0c33cb4fd9480bab690548',
 }
-# Files gone from the address their page gives: xscreensaver's site keeps only its newest version
-# (404 on 2026-11-29). The book, "Getting the Source Packages": the BLFS package servers (its
+# Files gone from the address their page gives: xscreensaver's site keeps only its newest version,
+# and libaio's file is gone from releases.pagure.org (both 404 on 2026-11-29). The book, "Getting the Source Packages": the BLFS package servers (its
 # download page lists ftp.osuosl.org/pub/blfs) "have all the sources of the exact versions of the
 # packages used in BLFS. If you can't find the BLFS package you need at the listed addresses, get it
 # from these sites." The MD5 sum checked is still the book's.
 MOVED = {
     'xscreensaver-6.15.tar.gz': 'https://ftp.osuosl.org/pub/blfs/conglomeration/xscreensaver/xscreensaver-6.15.tar.gz',
+    'libaio-0.3.113.tar.gz': 'https://ftp.osuosl.org/pub/blfs/conglomeration/libaio/libaio-0.3.113.tar.gz',
 }
 # The page "TTF and OTF fonts" installs "the Dejavu fonts" as its example, and xterm needs "a
 # monospace TTF or OTF font such as Dejavu fonts". The book links to their download folder only:
