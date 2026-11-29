@@ -3,6 +3,7 @@
 # Nothing outside this project folder is touched and no root rights are needed.
 set -euo pipefail
 source "$(dirname "$0")/vm-common.sh"
+mkdir -p "$VM"
 cd "$VM"
 BASE=debian-13-genericcloud-amd64.qcow2
 URL=https://cloud.debian.org/images/cloud/trixie/latest
