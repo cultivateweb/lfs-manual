@@ -3,7 +3,7 @@
 # Required: gdk-pixbuf-2.44.7 | Required (runtime): At least one of notification-daemon-3.20.0 , xfce4-notifyd-0.9.7 , or lxqt-notificationd-2.4.0
 # Recommended: GTK-4.22.4 (required for tests)
 # Optional (Required if building GNOME): GLib-2.88.3 (with GObject Introspection) | Optional: Gi-DocGen-2026.1 and xmlto-0.0.29 (for documentation), dbusmock-0.38.1 and xvfb-run (optional for the test suite)
-# --- block 0 ---
+# --- block 0 (changed: adds -D tests=false; the book: "Use this option if you have not installed the recommended dependency GTK-4.22.4") ---
 mkdir build &&
 cd    build &&
 
@@ -11,6 +11,7 @@ meson setup --prefix=/usr       \
             --buildtype=release \
             -D gtk_doc=false    \
             -D man=false        \
+            -D tests=false      \
             ..                  &&
 ninja
 rc=$?; [ $rc -eq 0 ] || { echo "block 0 failed: exit $rc"; exit $rc; }

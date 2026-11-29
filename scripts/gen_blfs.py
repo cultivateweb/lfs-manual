@@ -439,6 +439,13 @@ CHANGE = {
          'no Vulkan drivers: "use -D vulkan-drivers="" if you\'ve not installed and you don\'t plan '
          'to install Vulkan-Loader"'),
     ],
+    # GTK 4 is not built (WAIVED): the switches the pages give for that.
+    ('libnotify', 0): ('            -D man=false        \\\n',
+                       '            -D man=false        \\\n            -D tests=false      \\\n',
+                       'adds -D tests=false; the book: "Use this option if you have not installed the recommended '
+                       'dependency GTK-4.22.4"'),
+    ('vte', 0): ('--buildtype=release ..', '--buildtype=release -D gtk4=false ..',
+                 'adds -D gtk4=false; the book: "Add this switch if you do not want to build the GTK-4 version of VTE"'),
 }
 # Lines put in front of a block.
 BEFORE = {
@@ -472,10 +479,10 @@ WAIVED = {
     ('libaom', 'yasm'): 'the book: "yasm-1.3.0 (or NASM-3.02)"; NASM is built before it',
     ('libjpeg', 'yasm'): 'the book: "NASM-3.02 or yasm-1.3.0"; NASM is built before it',
     ('adwaita-icon-theme', 'gtk4'): 'the book: "GTK-3.24.52 or GTK-4.22.4"; GTK 3 is built',
-    ('vte', 'gtk4'): 'the book: "at least one GTK version is required"; GTK 3 is built',
+    ('vte', 'gtk4'): 'the book: "at least one GTK version is required"; GTK 3 is built (and -D gtk4=false, CHANGE)',
     ('libnotify', 'notification-daemon'): 'the book: "at least one of" three daemons; xfce4-notifyd is built',
     ('libnotify', 'lxqt-notificationd'): 'the book: "at least one of" three daemons; xfce4-notifyd is built',
-    ('libnotify', 'gtk4'): 'the book: "required for tests"; the tests are not run',
+    ('libnotify', 'gtk4'): 'the book: "required for tests"; the tests are not run (and -D tests=false, CHANGE)',
     ('xfce4-settings', 'lxde-icon-theme'): 'the book: "gnome-icon-theme-3.12.0 or lxde-icon-theme-0.5.1"; '
                                            'gnome-icon-theme is built',
     ('graphviz', 'gegl'): 'not a dependency of graphviz: the book says its PNG output "is required for '
