@@ -102,6 +102,9 @@ jobs:
   graphics:
     name: BLFS этап 3, графика
     needs: blfs
+    # Without a condition GitHub skips this job: it runs only if every job before it, however far
+    # back, succeeded, and LFS parts 2–4 are usually skipped.
+    if: ${{ !cancelled() && needs.blfs.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
