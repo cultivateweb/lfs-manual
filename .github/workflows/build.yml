@@ -19,7 +19,8 @@ jobs:
     uses: ./.github/workflows/lfs-part.yml
     with:
       part: 1
-      minutes: ${{ inputs.first_part_minutes }}
+      # A number typed in the form or given to 'gh workflow run' arrives as text: fromJSON makes it a number.
+      minutes: ${{ fromJSON(inputs.first_part_minutes) }}
   lfs-2:
     name: LFS, часть 2
     needs: lfs-1
