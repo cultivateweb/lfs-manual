@@ -1,0 +1,33 @@
+# Quick check on every push: every script parses, and the plans in git are exactly what the
+# generators make from the books. Nothing is built here.
+name: Проверка
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  plans:
+    name: Планы совпадают с книгами
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Скачать книги и сверить отпечатки
+        run: scripts/get-books.sh
+      - name: Сценарии без ошибок записи
+        run: |
+          for f in scripts/*.sh build/*.sh build/steps/*.sh blfs/driver/*.sh blfs/build*/steps/*.sh; do
+            bash -n "$f"
+          done
+          python3 -I -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) for f in sys.argv[1:]]' scripts/*.py
+      - name: Заново написать планы по книгам
+        run: scripts/gen-all.sh
+      - name: Планы в git те же
+        run: |
+          git status --porcelain --untracked-files=all
+          test -z "$(git status --porcelain --untracked-files=all)"
