@@ -351,17 +351,19 @@ EOF
 startx
 '''
 XFCE_CHECKS = [
-    ('Xfce', 'xfce4-session --version | head -1', r'xfce4-session 4\.20\.4'),
     # gdk-pixbuf was built twice: the second time with glycin, which loads the images
     ('gdk-pixbuf loads images through glycin', 'ldd /usr/lib/libgdk_pixbuf-2.0.so.0 | grep -o "libglycin[^ ]*"',
      r'libglycin'),
 ]
-# The session bus that dbus-launch started for the desktop, from the environment of xfce4-session
+# Runs the rest as user lfs on the desktop, with the session bus that dbus-launch started for it
+# (from the environment of xfce4-session). sudo: LFS builds util-linux without runuser.
 XFCE_BUS = (r"b=$(tr '\0' '\n' < /proc/$(pgrep -u lfs -x xfce4-session)/environ | grep ^DBUS_SESSION_BUS_ADDRESS=); "
-            r'runuser -u lfs -- env DISPLAY=:0 "$b"')
+            r'sudo -u lfs env DISPLAY=:0 XAUTHORITY=/home/lfs/.Xauthority "$b"')
 XFCE_RUNNING = [
     ('session of user lfs on the screen', 'loginctl list-sessions --no-legend', r'lfs\s+seat0\s.*\btty1\b'),
     ('Xorg runs as user lfs, not root', 'ps -o user=,comm= -C X,Xorg', r'(?m)^lfs\s+(X|Xorg)$'),
+    # it asks for the screen before it answers
+    ('Xfce', f'{X_ENV} xfce4-session --version | head -1', r'xfce4-session 4\.20\.4'),
     # session, window manager, panel, desktop, settings
     ('programs of Xfce', 'for p in xfce4-session xfwm4 xfce4-panel xfdesktop xfsettingsd; do '
                          'pgrep -u lfs -x $p >/dev/null && echo "$p: runs" || echo "$p: NOT RUNNING"; done',
