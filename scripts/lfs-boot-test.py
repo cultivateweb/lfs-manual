@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the finished LFS disk with no window and checks it through the serial port.
 
-Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x]
+Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x | --xfce]
   --blfs  also check what BLFS stage 1 added: certificates, https downloads, sudo, and SSH
           logins from this laptop. The serial log then goes to blfs/logs/boot-serial.log.
   --fw    the same, and also the firewall of BLFS stage 2: a test server inside the system must
@@ -11,6 +11,10 @@ Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x]
           in on the screen, types startx, and the window manager twm must come up with its
           xterm windows and xclock. The picture of the screen goes to blfs/logs/screen-x.png, the
           serial log to blfs/logs/boot-serial-stage3.log.
+  --xfce  the checks of --x before the login, git and Rust of BLFS stage 4, and the Xfce desktop
+          of stage 5 instead of twm: user lfs logs in on the screen and types the book's commands
+          from "Starting Xfce4" (page xfce4-session). The picture goes to blfs/logs/screen-xfce.png,
+          the serial log to blfs/logs/boot-serial-stage5.log.
 Prints what the system answers. Exit code 0 means every required check passed.
 """
 import atexit
@@ -31,7 +35,8 @@ for path in (SERIAL, MONITOR):
     if os.path.exists(path):
         os.unlink(path)
 
-X = '--x' in sys.argv[1:]
+XFCE = '--xfce' in sys.argv[1:]
+X = '--x' in sys.argv[1:] or XFCE
 FW = '--fw' in sys.argv[1:] or X
 BLFS = '--blfs' in sys.argv[1:] or FW
 SSH_PORT = 2261  # the same as LFS_SSH_PORT in vm-common.sh
@@ -48,7 +53,8 @@ qemu = subprocess.Popen([
     # for the graphics test, the same mouse as in scripts/run-lfs.sh: a USB tablet
 ] + (['-device', 'qemu-xhci', '-device', 'usb-tablet'] if X else []))
 
-log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage3.log') if X else \
+log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage5.log') if XFCE else \
+    os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage3.log') if X else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage2.log') if FW else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial.log') if BLFS else \
     os.path.join(ROOT, 'logs', 'lfs-boot-serial.log')
@@ -111,12 +117,29 @@ def monitor(command):
     m.close()
 
 
+# QEMU's names of the keys of a US keyboard, the layout of the LFS console. Letters and digits
+# are named by themselves.
+KEY_NAMES = {' ': 'spc', '\n': 'ret', '-': 'minus', '=': 'equal', '.': 'dot', ',': 'comma', '/': 'slash',
+             ';': 'semicolon', "'": 'apostrophe', '`': 'grave_accent', '\\': 'backslash',
+             '[': 'bracket_left', ']': 'bracket_right'}
+# Characters typed with Shift, and the key under each
+SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', '`1234567890-=[]\\;\',./'))
+
+
+def key_name(ch):
+    if ch in SHIFTED:
+        return 'shift-' + key_name(SHIFTED[ch])
+    if ch.isupper():
+        return 'shift-' + ch.lower()
+    return KEY_NAMES.get(ch, ch)
+
+
 def type_on_screen(text):
     """Types text on the keyboard of the machine, as a person at its screen would."""
     m = socket.socket(socket.AF_UNIX)
     m.connect(MONITOR)
     for ch in text:
-        m.sendall(f'sendkey {"ret" if ch == chr(10) else ch}\n'.encode())
+        m.sendall(f'sendkey {key_name(ch)}\n'.encode())
         time.sleep(0.15)
     time.sleep(0.5)
     m.close()
@@ -311,7 +334,72 @@ X_RUNNING = [
      r'direct rendering: Yes(?s:.)*llvmpipe'),
     ('errors in the log of Xorg', "grep -F '(EE)' /home/lfs/.local/share/xorg/Xorg.0.log | head -8", None),
 ]
-if X:
+# BLFS stage 4, git and Rust. cURL was built again before Rust, with nghttp2: its page says
+# that is "required to use the system cURL in Rustc".
+GIT_CHECKS = [
+    ('git', 'git --version', r'git version 2\.55\.0'),
+    ('Rust', '/opt/rustc/bin/rustc --version', r'rustc 1\.97\.1'),
+    ('cURL with HTTP/2', 'curl -V | grep -o -w HTTP2', r'HTTP2'),
+    ('cargo uses the system cURL', 'ldd /opt/rustc/bin/cargo | grep -o "libcurl[^ ]*"', r'libcurl'),
+]
+# BLFS stage 5, Xfce. The page xfce4-session, "Starting Xfce4": "To start Xfce4 using
+# xinit-1.4.4, run the following commands". User lfs types them on the screen.
+XFCE_START = '''cat > ~/.xinitrc << "EOF"
+dbus-launch --exit-with-x11 startxfce4
+EOF
+
+startx
+'''
+XFCE_CHECKS = [
+    ('Xfce', 'xfce4-session --version | head -1', r'xfce4-session 4\.20\.4'),
+    # gdk-pixbuf was built twice: the second time with glycin, which loads the images
+    ('gdk-pixbuf loads images through glycin', 'ldd /usr/lib/libgdk_pixbuf-2.0.so.0 | grep -o "libglycin[^ ]*"',
+     r'libglycin'),
+]
+# The session bus that dbus-launch started for the desktop, from the environment of xfce4-session
+XFCE_BUS = (r"b=$(tr '\0' '\n' < /proc/$(pgrep -u lfs -x xfce4-session)/environ | grep ^DBUS_SESSION_BUS_ADDRESS=); "
+            r'runuser -u lfs -- env DISPLAY=:0 "$b"')
+XFCE_RUNNING = [
+    ('session of user lfs on the screen', 'loginctl list-sessions --no-legend', r'lfs\s+seat0\s.*\btty1\b'),
+    ('Xorg runs as user lfs, not root', 'ps -o user=,comm= -C X,Xorg', r'(?m)^lfs\s+(X|Xorg)$'),
+    # session, window manager, panel, desktop, settings
+    ('programs of Xfce', 'for p in xfce4-session xfwm4 xfce4-panel xfdesktop xfsettingsd; do '
+                         'pgrep -u lfs -x $p >/dev/null && echo "$p: runs" || echo "$p: NOT RUNNING"; done',
+     r'(?s)\A(?!.*NOT RUNNING).*xfsettingsd: runs'),
+    # names longer than 15 letters: pgrep sees them in the whole command line only (-f)
+    ('power manager', 'pgrep -u lfs -f xfce4-power-manager >/dev/null && echo runs', r'runs'),
+    ('polkit agent', 'pgrep -u lfs -f polkit-gnome-authentication-agent-1 >/dev/null && echo runs', r'runs'),
+    ('the panel and the desktop on the screen',
+     f"{X_ENV} xwininfo -root -tree | sed -nE 's/.*\\(\"(xfce4-panel|xfdesktop)\" .*/\\1/p' | sort | uniq -c",
+     r'(?s)\d+ xfce4-panel.*\d+ xfdesktop'),
+    # The page xfce4-notifyd: "You can test the notification daemon with the command notify-send,
+    # to be run in a graphical environment".
+    ('notification', XFCE_BUS + """ sh -c 'notify-send -i info Information "Hi ${USER}, This is a Test"' && """
+                     'sleep 3 && pgrep -u lfs -x xfce4-notifyd >/dev/null && echo shown', r'shown'),
+    ('errors in the log of Xorg', "grep -F '(EE)' /home/lfs/.local/share/xorg/Xorg.0.log | head -8", None),
+]
+if XFCE:
+    for name, command, want in X_CHECKS + GIT_CHECKS + XFCE_CHECKS:
+        check(name, command, want)
+    type_on_screen('lfs\n')
+    time.sleep(2)
+    type_on_screen('lfs\n')
+    time.sleep(4)
+    type_on_screen(XFCE_START)
+    deadline = time.time() + 180
+    while time.time() < deadline and 'up' not in run(
+            'pgrep -u lfs -x xfdesktop >/dev/null && pgrep -u lfs -x xfce4-panel >/dev/null && echo up; true'):
+        time.sleep(3)
+    time.sleep(10)  # let the panel and the desktop draw themselves
+    for name, command, want in XFCE_RUNNING:
+        check(name, command, want)
+    picture = os.path.join(ROOT, 'blfs', 'logs', 'screen-xfce.png')
+    monitor(f'screendump {picture} -f png')
+    print('the screen with Xfce:', picture)
+    check('Xfce stops when the user logs out',
+          XFCE_BUS + " xfce4-session-logout --logout --fast; for i in $(seq 30); do pgrep -x 'X|Xorg' >/dev/null "
+          "|| break; sleep 1; done; pgrep -x 'X|Xorg' || echo stopped", r'stopped')
+elif X:
     for name, command, want in X_CHECKS:
         check(name, command, want)
     type_on_screen('lfs\n')

@@ -54,9 +54,10 @@ def downloads(pkg_html):
             kind = 'extra-ftp' if extra else 'main-ftp'
         elif extra and re.match(r'Download:', t):
             kind = 'extra'  # such as "GObject Introspection (Recommended)" on the GLib page
-        elif extra and re.match(r'(Required|Recommended|Optional) (patch|download)', t, re.I):
+        elif extra and re.match(r'(Required|Recommended|Optional) (patch|download|file)', t, re.I):
             # the words after these two, if any, say what it is for: "Recommended patch to
-            # include animated png functionality in libpng (required to use ...)"
+            # include animated png functionality in libpng (required to use ...)"; "Recommended
+            # file:" on the page alsa-lib
             kind = re.match(r'\w+ \w+', t)[0].lower()
         if kind:
             url = link[1]

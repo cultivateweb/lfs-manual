@@ -15,7 +15,9 @@ vm_ssh() { ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@"; }
 #   BUILD=lfs    the main book, in the builder VM (the default);
 #   BUILD=blfs   BLFS stage 1, in the builder VM, through chroot;
 #   BUILD=blfs2  BLFS stage 2, inside the booted LFS system itself (scripts/lfs-start.sh);
-#   BUILD=blfs3  BLFS stage 3, graphics, the same way.
+#   BUILD=blfs3  BLFS stage 3, graphics, the same way;
+#   BUILD=blfs4  BLFS stage 4, git and Rust, the same way.
+#   BUILD=blfs5  BLFS stage 5, the Xfce desktop, the same way.
 # BUILD_LOCAL: the plan here; BUILD_REMOTE: where it runs; BUILD_DRIVER: the driver put next to
 # it (the LFS plan has its own); BUILD_LOGS: where build-logs.sh copies the logs back.
 BUILD=${BUILD:-lfs}
@@ -28,7 +30,11 @@ case "$BUILD" in
          BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build2" ;;
   blfs3) BUILD_LOCAL="$ROOT/blfs/build3"; BUILD_REMOTE=/home/lfs/blfs-build3; BUILD_HOST=lfs
          BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build3" ;;
-  *) echo "BUILD must be lfs, blfs, blfs2 or blfs3, not '$BUILD'" >&2; exit 1 ;;
+  blfs4) BUILD_LOCAL="$ROOT/blfs/build4"; BUILD_REMOTE=/home/lfs/blfs-build4; BUILD_HOST=lfs
+         BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build4" ;;
+  blfs5) BUILD_LOCAL="$ROOT/blfs/build5"; BUILD_REMOTE=/home/lfs/blfs-build5; BUILD_HOST=lfs
+         BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build5" ;;
+  *) echo "BUILD must be lfs, blfs, blfs2, blfs3, blfs4 or blfs5, not '$BUILD'" >&2; exit 1 ;;
 esac
 # The finished LFS system while it runs on its own (scripts/run-lfs.sh): SSH as user lfs, with a key.
 LFS_SSH_PORT=2261

@@ -5,6 +5,8 @@ Usage:
   python3 -I scripts/gen_blfs.py 1 blfs/book.json blfs/build
   python3 -I scripts/gen_blfs.py 2 blfs/book.json blfs/build2
   python3 -I scripts/gen_blfs.py 3 blfs/book.json blfs/build3
+  python3 -I scripts/gen_blfs.py 4 blfs/book.json blfs/build4
+  python3 -I scripts/gen_blfs.py 5 blfs/book.json blfs/build5
 
 Stage 1 is built from the builder VM (Debian), through chroot: LFS cannot download over https
 yet. The system gets the BLFS shell startup files, trusted certificates, downloads over https
@@ -19,6 +21,16 @@ on the page "Xorg-7 Testing and Configuration": a normal user types startx and g
 manager twm with three xterm windows and an xclock. The book has the user start Xorg without
 root rights; that needs logins through Linux-PAM and systemd rebuilt with it, so those come
 first, then everything Xorg needs, with the dependencies the book requires and recommends.
+
+Stage 4 is Git, built inside the LFS system as well, with what its page recommends: Rust, and
+libssh2 for Rust. Many later pages need Rust too: the image loaders of GTK and librsvg are
+written in it. cURL is built again first: its page recommends nghttp2, "required to use the
+system cURL in Rustc", and nghttp2 came only in stage 3.
+
+Stage 5 is the Xfce desktop, built inside the LFS system: the core packages of the book's
+chapter "Xfce Desktop" in the order given there, the terminal xfce4-terminal from "Xfce
+Applications", and everything they require and recommend. The goal is the page xfce4-session,
+"Starting Xfce4": user lfs writes ~/.xinitrc and types startx.
 
 As in gen_build.py for LFS, the book's commands are kept verbatim. The only differences are in
 the tables below: which blocks of a page run, which are skipped and why, small changes, and the
@@ -126,6 +138,114 @@ STAGE3 = [
     ('xclock', [0, 1]),
     ('xinit', [0, 1]),
 ]
+STAGE4 = [
+    # cURL again, with the same blocks as in stage 1: nghttp2, which its page recommends
+    # ("required to use the system cURL in Rustc"), is there now, from stage 3.
+    ('curl', [0, 1]),
+    ('libssh2', [0, 1, 2]),
+    ('rust', [0, 1, 2, 6, 7, 8, 9, 10]),
+    ('git', [0, 3]),
+]
+STAGE5 = [
+    # Libraries from other chapters that the Xfce packages need, about in the order of need.
+    ('fribidi', [0, 1]),
+    ('cairo', [0, 1]),
+    ('pango', [0, 3]),
+    ('graphviz', [0, 1, 2]),
+    ('vala', [0, 1]),
+    ('libxfce4util', [0, 1]),
+    ('xfconf', [0, 1]),
+    ('gsettings-desktop-schemas', [0, 1]),
+    ('at-spi2-core', [0, 1]),
+    # The image loaders of GTK: gdk-pixbuf with glycin, which runs them in a sandbox (bubblewrap).
+    ('bubblewrap', [0, 2]),
+    ('lcms2', [0, 1]),
+    ('libseccomp', [0, 1]),
+    ('nasm', [1, 2]),
+    ('libaom', [0, 1, 2]),
+    ('libde265', [0, 1]),
+    ('x265', [0, 1, 2]),
+    ('libheif', [0, 1]),
+    ('brotli', [0, 1]),
+    ('giflib', [0, 1]),
+    ('highway', [0, 1]),
+    ('libjpeg', [0, 1]),
+    ('libjxl', [0, 1]),
+    ('gdk-pixbuf', [0, 2]),
+    ('cargo-c', [0, 1, 2, 3]),
+    ('librsvg', [0, 1, 3]),
+    ('glycin', [1, 2, 4]),
+    ('gdk-pixbuf', [0, 2]),
+    # GTK 3 and what it needs. Its icon theme, which it needs "at runtime", requires GTK.
+    ('hicolor-icon-theme', [0, 1]),
+    ('iso-codes', [0, 1]),
+    ('wayland', [0, 1]),
+    ('wayland-protocols', [0, 1]),
+    ('libxkbcommon', [0, 1, 2]),
+    ('gtk3', [0, 1]),
+    ('adwaita-icon-theme', [0, 1]),
+    ('startup-notification', [0, 1]),
+    # The chapter "Xfce Desktop", in its order, with what each package needs just before it.
+    ('libxfce4ui', [0, 1]),
+    ('exo', [0, 1]),
+    ('garcon', [0, 1]),
+    ('libwnck', [0, 1]),
+    ('xfce4-dev-tools', [0, 1]),
+    ('hwdata', [0, 1]),
+    ('libdisplay-info', [0, 1]),
+    ('libxfce4windowing', [0, 1]),
+    ('xfce4-panel', [0, 1]),
+    ('libgudev', [0, 1]),
+    ('libogg', [0, 1]),
+    ('libvorbis', [0, 1]),
+    ('alsa-lib', [0, 2]),
+    ('gstreamer10', [0, 2]),
+    ('perl-class-inspector', [0, 1]),
+    ('perl-file-sharedir-install', [0, 1]),
+    ('perl-file-sharedir', [0, 1]),
+    ('perl-xml-parser', [0, 1]),
+    ('intltool', [0, 1, 2]),
+    ('sound-theme-freedesktop', [0, 1]),
+    ('libcanberra', [0, 1, 2]),
+    ('libnotify', [0, 2]),
+    # libnotify needs a notification daemon when it runs; for Xfce it is this one, from the
+    # chapter "Xfce Applications".
+    ('xfce4-notifyd', [0, 1]),
+    ('thunar', [0, 1]),
+    ('tumbler', [0, 1]),
+    ('xfce4-appfinder', [0, 1]),
+    ('libusb', [0, 2]),
+    ('upower', [0, 1]),
+    ('xfce4-power-manager', [0, 1]),
+    ('perl-xml-simple', [0, 1]),
+    ('icon-naming-utils', [0, 1]),
+    ('gnome-icon-theme', [0, 1]),
+    ('libxklavier', [0, 1]),
+    ('xfce4-settings', [0, 1]),
+    ('xfdesktop', [0, 1]),
+    ('xfwm4', [0, 1]),
+    ('glu', [0, 1]),
+    ('xscreensaver', [0, 1, 2]),
+    ('accountsservice', [1, 2, 3, 4]),
+    ('polkit-gnome', [0, 1, 2, 3]),
+    ('xfce4-session', [0, 1, 2]),
+    # A terminal, from the chapter "Xfce Applications", and what it needs.
+    ('fast_float', [0, 1]),
+    ('fmt', [0, 2]),
+    ('nettle', [0, 1]),
+    ('gnutls', [0, 1]),
+    ('simdutf', [0, 1]),
+    ('vte', [0, 2]),
+    ('xfce4-terminal', [0, 1, 2]),
+]
+# Pages built twice, with the dependency built in between. gdk-pixbuf recommends glycin:
+# "circular: build gdk-pixbuf without glycin first, then build glycin with all its recommended
+# dependencies, and rebuild gdk-pixbuf again".
+CIRCULAR = {'gdk-pixbuf': 'glycin'}
+# Pages whose build chain itself runs the tests. The Perl modules: "This module uses the
+# standard build and installation instructions", which are "perl Makefile.PL && make && make test".
+TESTS_RUN = ('perl-class-inspector', 'perl-file-sharedir-install', 'perl-file-sharedir',
+             'perl-xml-parser', 'perl-xml-simple')
 # Pages that download their own sources, with the book's commands: a list of files with their
 # MD5 sums, and wget.
 SELF_DOWNLOAD = ('xorg7-lib', 'xorg7-app', 'xorg7-font')
@@ -136,12 +256,22 @@ EXTRA = {
     'docbook-xsl': ['docbook-xsl-nons-1.79.2-stack_fix-1.patch'],
     'llvm': ['llvm-22.1.8-upstream_fix-1.patch'],
     'mesa': ['mesa-add_xdemos-5.patch'],
+    'libssh2': ['libssh2-1.11.1-security_fixes-1.patch'],
+    'libxkbcommon': ['libxkbcommon-1.13.2-upstream_fix-1.patch'],
+    'alsa-lib': ['alsa-ucm-conf-1.2.16.1.tar.bz2'],
+    'libcanberra': ['libcanberra-0.30-wayland-1.patch'],
+    'polkit-gnome': ['polkit-gnome-0.105-consolidated_fixes-1.patch'],
 }
 # The book gives no MD5 sum for these downloads; computed from the official files on 2026-11-29.
 OWN_MD5 = {
     'docbook-xsl-nons-1.79.2-stack_fix-1.patch': '8457bd6ee6b06fbc6dc540e1b096f766',
     'llvm-22.1.8-upstream_fix-1.patch': '9149a344a225b5a6ee626ed2d3b23c4b',
     'mesa-add_xdemos-5.patch': '03458f7d5bd20fe185a1c62ec122ca10',
+    'libssh2-1.11.1-security_fixes-1.patch': '523ce01f0c109b5e7e1db49f9d0bde07',
+    'libxkbcommon-1.13.2-upstream_fix-1.patch': 'aba273b7ce6ef1ce8c17491f81aadce6',
+    'alsa-ucm-conf-1.2.16.1.tar.bz2': 'ecf54bb25d1719e5788c94774ec8ce44',
+    'libcanberra-0.30-wayland-1.patch': '63b8aa3272610d39c3114ffee292f1bc',
+    'polkit-gnome-0.105-consolidated_fixes-1.patch': '83e8d2ee60fd4fa963f379f01a263bfd',
 }
 # The page "TTF and OTF fonts" installs "the Dejavu fonts" as its example, and xterm needs "a
 # monospace TTF or OTF font such as Dejavu fonts". The book links to their download folder only:
@@ -219,6 +349,48 @@ SKIP = {
     ('xkeyboard-config', 1): 'for an upgrade from version 2.44 or earlier; it was not installed before',
     ('xorg-server', 0): 'the TearFree patch, only to work around a tearing picture',
     ('libinput', 2): 'documentation, only with -D documentation=true',
+    # stage 4
+    ('rust', 3): 'only for the test suite, which is not run',
+    ('rust', 4): 'the test suite, which is not run',
+    ('rust', 5): 'results of the test suite, which is not run',
+    ('git', 1): 'html documentation, needs asciidoc',
+    ('git', 2): 'man pages, need asciidoc and xmlto',
+    ('git', 4): 'installs the man pages of block 2, which are not made',
+    ('git', 5): 'installs the html documentation of block 1, which is not made',
+    ('git', 6): 'man pages downloaded separately, optional',
+    ('git', 7): 'html documentation downloaded separately, optional',
+    ('git', 8): 'sorts the html documentation, which is not installed',
+    # stage 5
+    ('pango', 1): 'man pages, optional',
+    ('pango', 2): 'API documentation, needs Gi-DocGen',
+    ('gsettings-desktop-schemas', 2): 'only for a DESTDIR install',
+    ('bubblewrap', 1): 'only for the test suite, which is not run',
+    ('nasm', 0): 'documentation downloaded separately, optional',
+    ('nasm', 3): 'installs the documentation of block 0, which is not unpacked',
+    ('brotli', 2): 'the Python 3 bindings, optional ("if desired")',
+    ('brotli', 3): 'installs the Python 3 bindings of block 2, which are not built',
+    ('gdk-pixbuf', 1): 'API documentation, needs Gi-DocGen',
+    ('gdk-pixbuf', 3): 'only for a DESTDIR install',
+    ('librsvg', 2): 'the test suite, which is not run',
+    ('glycin', 0): 'only if Xorg is installed into /opt; here it is in /usr',
+    ('glycin', 3): 'documentation, needs Gi-DocGen',
+    ('gtk3', 2): 'only for a DESTDIR install',
+    ('gtk3', 3): 'only for a DESTDIR install',
+    ('gtk3', 4): 'example: one user\'s own settings of theme, icons and font',
+    ('gtk3', 5): 'optional: scroll bar buttons for one user ("if this functionality is desired")',
+    ('alsa-lib', 1): 'API documentation, needs Doxygen',
+    ('alsa-lib', 3): 'installs the API documentation of block 1, which is not made',
+    ('gstreamer10', 1): 'removes a previous version; gstreamer was not installed before',
+    ('libnotify', 1): 'API documentation, needs Gi-DocGen',
+    ('xfce4-notifyd', 2): 'a test in a running desktop; the test of Xfce does it (scripts/lfs-boot-test.py --xfce)',
+    ('libusb', 1): 'API documentation, needs Doxygen',
+    ('libusb', 3): 'installs the API documentation of block 1, which is not made',
+    ('accountsservice', 0): 'fixes a test, and the test suite is not run',
+    ('xfce4-session', 3): 'starting Xfce: done by user lfs, not by the build; the test types these '
+                          'commands on the screen (scripts/lfs-boot-test.py --xfce)',
+    ('xfce4-session', 4): 'optional: keeping the messages of the session in a file',
+    ('fmt', 1): 'the test suite, which is not run',
+    ('vte', 1): 'API documentation, needs Gi-DocGen',
 }
 # The Xorg introduction page: "If you've decided to use the standard /usr prefix, you must omit
 # the remainder of this page and continue at util-macros".
@@ -277,7 +449,8 @@ for sid in SELF_DOWNLOAD:
     BEFORE[(sid, 1)] = f'rm -rf {sid.split("-")[1]}'
 # Required and recommended dependencies that are not built, with the reason.
 WAIVED = {
-    ('curl', 'nghttp2'): 'the book: needed for Rust to use the system cURL; Rust is not built',
+    ('curl', 'nghttp2'): 'stage 1 only: the book says it is "required to use the system cURL in Rustc"; '
+                         'Rust comes in stage 4, which builds cURL again first, with nghttp2 from stage 3',
     # Mesa's recommended list says what each one is for. Only llvmpipe is built (CHANGE above),
     # and LLVM, "required for the llvmpipe ... drivers", is built; make-ca came in stage 1.
     ('mesa', 'glslang'): 'the book: "required for Vulkan support"; no Vulkan drivers are built',
@@ -287,6 +460,18 @@ WAIVED = {
     ('mesa', 'vulkan-loader'): 'the book: "required for the zink gallium driver"; not built',
     ('mesa', 'cbindgen'): 'the book: "required for the Nouveau Vulkan driver"; not built',
     ('mesa', 'rust-bindgen'): 'the book: "required for the Nouveau Vulkan driver"; not built',
+    # stage 5: where the book gives a choice, the one for Xfce, or else the first one
+    ('libaom', 'yasm'): 'the book: "yasm-1.3.0 (or NASM-3.02)"; NASM is built before it',
+    ('libjpeg', 'yasm'): 'the book: "NASM-3.02 or yasm-1.3.0"; NASM is built before it',
+    ('adwaita-icon-theme', 'gtk4'): 'the book: "GTK-3.24.52 or GTK-4.22.4"; GTK 3 is built',
+    ('vte', 'gtk4'): 'the book: "at least one GTK version is required"; GTK 3 is built',
+    ('libnotify', 'notification-daemon'): 'the book: "at least one of" three daemons; xfce4-notifyd is built',
+    ('libnotify', 'lxqt-notificationd'): 'the book: "at least one of" three daemons; xfce4-notifyd is built',
+    ('libnotify', 'gtk4'): 'the book: "required for tests"; the tests are not run',
+    ('xfce4-settings', 'lxde-icon-theme'): 'the book: "gnome-icon-theme-3.12.0 or lxde-icon-theme-0.5.1"; '
+                                           'gnome-icon-theme is built',
+    ('graphviz', 'gegl'): 'not a dependency of graphviz: the book says its PNG output "is required for '
+                          'building gegl"',
 }
 # Kernel options to check besides the ones a page lists. The iptables page: "The above options
 # are enough for running Creating a Personal Firewall With iptables below": they switch on, by
@@ -387,6 +572,9 @@ def check_deps(pages, earlier):
                     continue
                 if dep in in_plan and dep in deps[kind]['runtime']:
                     continue  # needed only when the program runs: built later in this stage
+                if CIRCULAR.get(sid) == dep and dep in in_plan[n:] and \
+                        sid in in_plan[in_plan.index(dep, n) + 1:]:
+                    continue  # the book: built first without it, and again after it
                 if (sid, dep) in WAIVED:
                     continue
                 problems.append(f'{sid}: {kind} dependency {dep} is not built before it')
@@ -503,6 +691,28 @@ scripts/diffconfig {boot[2]}{suffix} {boot[2]}
     return '../' + tarball, intro.format(version=version, name=name) + text
 
 
+def kernel_check_step(sids, intro):
+    """The pages sids ask for kernel options "if needed". When the kernel that runs has them
+    all, it is not built again: this step proves that, from its configuration in /boot."""
+    rows = [r.rstrip('\n').split('\t') for r in open(os.path.join(ROOT, 'build', 'plan.tsv'))]
+    name = [r for r in rows if r[0].endswith('-ch10-kernel')][0][0]
+    text = open(os.path.join(ROOT, 'build', 'steps', name + '.sh'), encoding='utf-8').read()
+    config = [f for f in re.findall(r'^cp -iv \S+ (/boot/\S+)$', text, re.M) if '/config-' in f]
+    if len(config) != 1:
+        sys.exit(f'expected one configuration file copied to /boot, found {config}')
+    on, off = [], []
+    for sid in sids:
+        o_on, o_off = kernel_options(sid)
+        on += [o for o in o_on + KERNEL_ALSO.get(sid, []) if o not in on]
+        off += [o for o in o_off if o not in off]
+    body = intro + f'''bad=0
+for o in {' '.join(on)}; do grep -Eq "^CONFIG_$o=(y|m)$" {config[0]} || {{ echo "NOT ENABLED: $o"; bad=1; }}; done
+''' + (f'for o in {" ".join(off)}; do ! grep -Eq "^CONFIG_$o=(y|m)$" {config[0]} || {{ echo "NOT DISABLED: $o"; bad=1; }}; done\n' if off else '') + f'''[ "$bad" = 0 ]
+grep -E "^CONFIG_({'|'.join(on)})=" {config[0]}
+'''
+    add('kernel-check', 'system', None, body)
+
+
 def stage1():
     check_deps(STAGE1, [])
 
@@ -571,11 +781,12 @@ def stage2():
         add(sid, 'system', main_download(sid)['file'], header(sec) + render(sid, wanted))
 
 
-def stage3_downloads():
-    """The sources of stage 3 with their MD5 sums, and the tarball of each page's step."""
+def stage_downloads(pages):
+    """The sources of a stage with their MD5 sums, and the tarball of each page's step."""
     dls, tarballs = [], {}
-    used = set()
-    for sid, _ in STAGE3:
+    for sid, _ in pages:
+        if sid in tarballs:
+            continue  # a page built twice (CIRCULAR): its files are on the list already
         if sid in SELF_DOWNLOAD or not by_id[sid].get('downloads') and sid != 'TTF-and-OTF-fonts':
             tarballs[sid] = None
             continue
@@ -594,17 +805,17 @@ def stage3_downloads():
             if d.get('md5') and file in OWN_MD5:
                 sys.exit(f'{file}: the book gives an MD5 sum now; drop it from OWN_MD5')
             d['md5'] = d.get('md5') or OWN_MD5[file]
-            used.add(file)
             dls.append(d)
-    if set(OWN_MD5) - used:
-        sys.exit(f'OWN_MD5 has files nothing downloads: {set(OWN_MD5) - used}')
+    unused = set(OWN_MD5) - {file for files in EXTRA.values() for file in files}
+    if unused:
+        sys.exit(f'OWN_MD5 has files nothing downloads: {unused}')
     return dls, tarballs
 
 
 def stage3():
     earlier = [sid for sid, _ in STAGE1 + STAGE2] + [PROFILE[0]]
     check_deps(STAGE3, earlier)
-    dls, tarballs = stage3_downloads()
+    dls, tarballs = stage_downloads(STAGE3)
     sources_step(3, 'system', dls)
     # The new kernel starts from LFS's configuration again: stage 2's options go in once more.
     sids = ['iptables'] + [sid for sid, _ in STAGE3 if by_id[sid].get('kernel')]
@@ -619,12 +830,51 @@ def stage3():
         add(sid, 'system', tarballs[sid], header(by_id[sid]) + render(sid, wanted))
 
 
+def stage4():
+    earlier = [sid for sid, _ in STAGE1 + STAGE2 + STAGE3] + [PROFILE[0]]
+    check_deps(STAGE4, earlier)
+    if any(by_id[sid].get('kernel') for sid, _ in STAGE4):
+        sys.exit('a page of stage 4 wants kernel options: add a kernel step')
+    dls, tarballs = stage_downloads(STAGE4)
+    sources_step(4, 'system', dls)
+    for sid, wanted in STAGE4:
+        add(sid, 'system', tarballs[sid], header(by_id[sid]) + render(sid, wanted))
+
+
+def stage5():
+    earlier = [sid for sid, _ in STAGE1 + STAGE2 + STAGE3 + STAGE4] + [PROFILE[0]]
+    check_deps(STAGE5, earlier)
+    sids = [sid for sid, _ in STAGE5]
+    for sid in sids:
+        if sids.count(sid) > 1 and sid not in CIRCULAR:
+            sys.exit(f'{sid} is in stage 5 twice, and not in CIRCULAR')
+    dls, tarballs = stage_downloads(STAGE5)
+    sources_step(5, 'system', dls)
+    kernel = [sid for sid in dict.fromkeys(sids) if by_id[sid].get('kernel')]
+    kernel_check_step(kernel, f'''# The pages {', '.join(f'"{s}"' for s in kernel)} ask for kernel options, "if needed".
+# The kernel of stage 3 has them all already, so it is not built again: this step proves it.
+''')
+    seen = {}
+    for sid, wanted in STAGE5:
+        seen[sid] = seen.get(sid, 0) + 1
+        note = ''
+        if sid in CIRCULAR:
+            note = (f'# The first of two builds: without {CIRCULAR[sid]}, which comes later (CIRCULAR in gen_blfs.py).\n'
+                    if seen[sid] == 1 else
+                    f'# The second build: now with {CIRCULAR[sid]} (CIRCULAR in gen_blfs.py).\n')
+        add(sid, 'system', tarballs[sid], header(by_id[sid]) + note + render(sid, wanted))
+
+
 if stage == 1:
     stage1()
 elif stage == 2:
     stage2()
 elif stage == 3:
     stage3()
+elif stage == 4:
+    stage4()
+elif stage == 5:
+    stage5()
 else:
     sys.exit(f'no stage {stage}')
 
@@ -640,7 +890,8 @@ for name, _, _ in plan:
     live = '\n'.join(l for l in text.splitlines() if not l.lstrip().startswith('#'))
     if re.search(r'<(newuser|username|UID|GID|ll>_<CC|PREFIX|version|user)[^>]*>|REMOTE_(USER|HOST)NAME|\bWAN1\b', live):
         problems.append(f'{name}: blank from the book left')
-    if re.search(r'^\s*(make( -k| -j\S+)* (check|test|tests)\b|ninja test)', live, re.M):
+    if re.search(r'^\s*(make( -k| -j\S+)* (check|test|tests)\b|ninja test)', live, re.M) and \
+            name.split('-', 1)[1] not in TESTS_RUN:
         problems.append(f'{name}: test command left')
 if problems:
     sys.exit('\n'.join(problems))

@@ -1,0 +1,5 @@
+001-sources	system	-
+002-curl	system	curl-8.21.0.tar.xz
+003-libssh2	system	libssh2-1.11.1.tar.gz
+004-rust	system	rustc-1.97.1-src.tar.xz
+005-git	system	git-2.55.0.tar.xz
