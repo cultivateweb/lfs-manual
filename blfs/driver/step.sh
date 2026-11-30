@@ -16,8 +16,9 @@ if [ "$tarball" != - ]; then
       python3 -m zipfile -e "$tarball" "$top"
       ;;
     *)
-      # The first name in the archive, without a leading "./": AppStream's lists "./AppStream-1.1.6/".
-      top=$(tar -tf "$tarball" | head -n1 | sed 's|^\./||' | cut -d/ -f1)
+      # The first name in the archive, without a leading "./": AppStream's lists "./AppStream-1.1.6/"
+      # first, Firefox's (for SpiderMonkey) lists "./" alone, then "firefox-140.14.0/...".
+      top=$(tar -tf "$tarball" | sed 's|^\./||' | grep -v '^$' | head -n1 | cut -d/ -f1)
       case "$top" in ''|.|..) echo "bad top directory in $tarball: '$top'"; exit 1 ;; esac
       rm -rf "$top"
       tar -xf "$tarball"
