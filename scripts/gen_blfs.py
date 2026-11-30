@@ -8,6 +8,8 @@ Usage:
   python3 -I scripts/gen_blfs.py 4 blfs/book.json blfs/build4
   python3 -I scripts/gen_blfs.py 5 blfs/book.json blfs/build5
   python3 -I scripts/gen_blfs.py 6 blfs/book.json blfs/build6
+  python3 -I scripts/gen_blfs.py 7 blfs/book.json blfs/build7
+  python3 -I scripts/gen_blfs.py 8 blfs/book.json blfs/build8
 
 Stage 1 is built from the builder VM (Debian), through chroot: LFS cannot download over https
 yet. The system gets the BLFS shell startup files, trusted certificates, downloads over https
@@ -39,6 +41,17 @@ Gcr 4, which recommends GTK 4, and recommends UDisks: about 80 pages, with every
 require and recommend. Some of them ask for kernel options the kernel does not have yet (FUSE,
 the device mapper of LVM2 and cryptsetup, UDMABUF of GTK 4), so the kernel is built again, as
 in stage 3. Mesa is built again too, after Vulkan-Loader, as that page says, with a Vulkan driver.
+
+Stages 7 and 8 are GNOME, built inside the LFS system. The goal is the book's chapter "GNOME
+Libraries and Desktop": "The objective of this section is to build a GNOME desktop", which GDM,
+"a login prompt for GNOME", starts; and from "GNOME Applications" the terminal gnome-terminal,
+which needs Nautilus. Stage 7 is what the GNOME packages require and recommend from the other
+chapters: 85 pages, among them WebKitGTK, Samba, CUPS and NetworkManager. Mesa is built
+again first, now with Wayland, which GNOME runs on. The kernel is built again too, with the
+options of stage 7 and of stage 8's Localsearch: the system boots between the two stages, and
+from then on NetworkManager configures the network instead of systemd-networkd. Stage 8 is the
+packages of "GNOME Libraries and Desktop" in the order given there, with libportal and ibus from
+other chapters just before the packages that need them, then GDM and gnome-terminal.
 
 As in gen_build.py for LFS, the book's commands are kept verbatim. The only differences are in
 the tables below: which blocks of a page run, which are skipped and why, small changes, and the
@@ -335,6 +348,156 @@ STAGE6 = [
     ('gvfs', [0, 1]),
     ('thunar-volman', [0, 1]),
 ]
+STAGE7 = [
+    # Mesa again, now with Wayland, which GNOME runs on (AGAIN).
+    ('mesa', [1, 2, 4]),
+    # libadwaita, the widgets of the GNOME programs, and what it needs: AppStream, with the
+    # translation tool itstool, and sassc for its styles.
+    ('lxml', [0, 1]),
+    ('itstool', [0, 1, 2]),
+    ('libfyaml', [0, 1]),
+    ('libxmlb', [0, 1]),
+    ('docbook-xsl-ns', [0, 1, 2]),
+    ('appstream', [0, 1, 2]),
+    ('sassc', [0, 1, 2, 3]),
+    ('libadwaita1', [0, 2]),
+    # SpiderMonkey, the JavaScript engine of Gjs, which GNOME Shell requires.
+    ('cbindgen', [0, 1]),
+    ('spidermonkey', [0, 1, 2, 5, 6, 7]),
+    # WebKitGTK, which the help viewer Yelp requires, and what it requires and recommends.
+    ('tiff', [0, 1]),
+    ('sdl3', [0, 1, 2]),
+    ('sdl2', [0, 1]),
+    ('libwebp', [0, 1]),
+    ('openjpeg2', [0, 2]),
+    ('ruby', [0, 2]),
+    ('unifdef', [0, 1, 2, 3]),
+    ('aspell', [0, 1, 2, 3, 4, 5]),
+    ('enchant', [0, 1]),
+    ('dav1d', [0, 1]),
+    ('libavif', [0, 2]),
+    ('xdg-dbus-proxy', [0, 1]),
+    ('webkitgtk', [0, 1, 2, 3]),
+    # Protocol Buffers, for libshumate; NSS, which Evolution Data Server requires.
+    ('abseil-cpp', [0, 1]),
+    ('protobuf', [0, 1]),
+    ('protobuf-c', [0, 1, 2]),
+    ('nspr', [0, 1]),
+    ('nss', [0, 1, 2]),
+    # What the file indexer Localsearch recommends for reading what is inside the files.
+    ('inih', [0, 1]),
+    ('exiv2', [0, 1]),
+    ('boost', [0, 1, 3]),
+    ('exempi', [1, 2]),
+    ('libass', [0, 1]),
+    ('fdk-aac', [0, 1]),
+    ('x264', [0, 1]),
+    ('ffmpeg', [0, 1, 4]),
+    ('libexif', [0, 1]),
+    ('libgxps', [0, 1]),
+    ('gpgme', [0, 2]),
+    ('gpgmepp', [0, 1]),
+    ('poppler', [0, 1]),
+    # What the file manager Nautilus, DConf and the terminal need.
+    ('libhandy1', [0, 1]),
+    ('blueprint-compiler', [0, 1]),
+    ('glycin-gtk4', [0, 2]),
+    ('libcloudproviders', [0, 1]),
+    # What GNOME Settings Daemon needs: modems, location, drawing tablets and colour.
+    ('libmbim', [0, 1]),
+    ('libqmi', [0, 1]),
+    ('ModemManager', [0, 1]),
+    ('geoclue2', [0, 1]),
+    ('libwacom', [0, 2]),
+    ('libgusb', [0, 3]),
+    ('colord', [0, 1, 3]),
+    # Printing: CUPS, and the filters it needs once installed ("Required (Postinstall)", AT_RUNTIME).
+    ('xmlto', [0, 1]),
+    ('lynx', [0, 1, 2, 3, 4]),
+    ('xdg-utils', [0, 1]),
+    ('cups', [0, 1, 4, 5, 6, 7, 8, 9, 10]),
+    ('gs', [0, 1, 3, 5]),
+    ('freeglut', [0, 1]),
+    ('mupdf', [0, 1]),
+    ('pdfio', [0, 1]),
+    ('qpdf', [0, 1]),
+    ('libcupsfilters', [0, 1]),
+    ('libppd', [0, 1]),
+    ('cups-filters', [0, 1, 2, 3]),
+    # NetworkManager, which GNOME Shell recommends. After the next boot it configures the network
+    # instead of systemd-networkd (BEFORE).
+    ('libndp', [0, 1]),
+    ('slang', [0, 1]),
+    ('newt', [0, 1]),
+    ('NetworkManager', [0, 1, 2, 5, 6, 8, 9]),
+    ('libnma', [0, 1]),
+    # The rest of what GNOME Control Center requires and recommends.
+    ('colord-gtk', [0, 2]),
+    ('cracklib', [0, 1, 2]),
+    ('libpwquality', [0, 1]),
+    ('mitkrb', [0, 1, 2, 3, 4]),
+    ('perl-parse-yapp', [0, 1]),
+    ('rpcsvc-proto', [0, 1]),
+    ('jansson', [0, 1]),
+    ('samba', [0, 1, 2, 4]),
+    ('bolt', [0, 1]),
+    # What Mutter, GNOME's compositor, needs, and power-profiles-daemon, which GNOME Shell recommends.
+    ('libei', [0, 2]),
+    ('xwayland', [0, 3]),
+    ('power-profiles-daemon', [0, 1, 2]),
+    # What newt and NetworkManager recommend at runtime: the console mouse, and WPA Supplicant.
+    ('gpm', [0, 2, 4]),
+    ('libnl', [0, 1]),
+    ('wpa_supplicant', [0, 1, 2, 3, 4, 5]),
+]
+STAGE8 = [
+    # The chapter "GNOME Libraries and Desktop" in its order, without the pages built before (Gcr,
+    # gsettings-desktop-schemas, libsecret, VTE, gnome-desktop, Gvfs, GNOME Keyring). gexiv2 comes
+    # before Localsearch, which recommends it.
+    ('librest', [0, 2]),
+    ('totem-pl-parser', [0, 1]),
+    ('yelp-xsl', [0, 1]),
+    ('geocode-glib', [0, 1]),
+    ('gjs', [0, 1]),
+    ('gnome-autoar', [0, 1]),
+    ('gnome-menus', [0, 1]),
+    ('gnome-online-accounts', [0, 2]),
+    ('libgee', [0, 1]),
+    ('libgtop', [0, 1]),
+    ('gweather-locations', [0, 1]),
+    ('libgweather', [0, 2]),
+    ('libpeas', [0, 2]),
+    ('libshumate', [0, 2]),
+    ('evolution-data-server', [0, 1]),
+    ('tinysparql', [1, 2, 4]),
+    ('gexiv2', [0, 2]),
+    ('localsearch', [2, 4]),
+    ('gsound', [0, 1]),
+    ('xdg-desktop-portal-gnome', [0, 1]),
+    ('dconf', [0, 1]),
+    ('gnome-backgrounds', [0, 1]),
+    # Required by Nautilus, from the chapter "General Libraries".
+    ('libportal', [1, 2, 4]),
+    ('nautilus', [1, 3]),
+    ('gnome-bluetooth', [0, 1]),
+    ('gnome-settings-daemon', [0, 1]),
+    ('tecla', [0, 1]),
+    # Required by GNOME Shell, recommended by GNOME Control Center: the input methods, from the
+    # chapter "General Utilities".
+    ('ibus', [0, 1, 2, 3, 4, 5]),
+    ('gnome-control-center', [0, 1]),
+    ('mutter', [0, 1, 3]),
+    ('gnome-shell', [0, 1, 3]),
+    ('gnome-shell-extensions', [0, 1]),
+    ('gnome-session', [0, 1]),
+    ('gnome-tweaks', [0, 1]),
+    ('gnome-user-docs', [0, 1]),
+    ('yelp', [0, 1, 2]),
+    # GDM, "a login prompt for GNOME", which GNOME Shell needs at runtime; it starts GNOME.
+    ('gdm', [0, 1, 2, 3, 4]),
+    # A terminal, from the chapter "GNOME Applications".
+    ('gnome-terminal', [0, 1, 2]),
+]
 # Dependencies a page misses, from the book's errata, https://www.linuxfromscratch.org/blfs/errata/13.1-systemd/
 # check_deps takes them as required.
 ERRATA_DEPS = {
@@ -344,11 +507,15 @@ ERRATA_DEPS = {
 # take as such. check_deps lets them come later in the stage.
 AT_RUNTIME = {
     ('xdg-desktop-portal', 'xdg-desktop-portal-gtk'): '"a backend is needed at runtime for this package to be of any use"',
+    ('cups', 'cups-filters'): '"Required (Postinstall)"',
 }
-# Pages built in an earlier stage and again in a later one, and why.
+# Pages built in an earlier stage and again in a later one: (page, stage) and why.
 AGAIN = {
-    'mesa': 'the page Vulkan-Loader: "If this package is being installed on a system where Mesa has already '
-            'been installed previously, please rebuild Mesa-26.1.7 after this package to install Vulkan graphics drivers"',
+    ('mesa', 6): 'the page Vulkan-Loader: "If this package is being installed on a system where Mesa has already '
+                 'been installed previously, please rebuild Mesa-26.1.7 after this package to install Vulkan graphics drivers"',
+    ('mesa', 7): 'GNOME is built now. Stages 3 and 6 built Mesa for x11 only, as its page says: "in BLFS currently '
+                 'only Gnome and KDE can use wayland. If you are not going to use one of those desktop environments '
+                 'then you probably only want x11". Now it gets the book\'s -D platforms=x11,wayland',
 }
 # Pages built twice, with the dependency built in between. gdk-pixbuf recommends glycin:
 # "circular: build gdk-pixbuf without glycin first, then build glycin with all its recommended
@@ -357,7 +524,7 @@ CIRCULAR = {'gdk-pixbuf': 'glycin'}
 # Pages whose build chain itself runs the tests. The Perl modules: "This module uses the
 # standard build and installation instructions", which are "perl Makefile.PL && make && make test".
 TESTS_RUN = ('perl-class-inspector', 'perl-file-sharedir-install', 'perl-file-sharedir',
-             'perl-xml-parser', 'perl-xml-simple')
+             'perl-xml-parser', 'perl-xml-simple', 'perl-parse-yapp')
 # Pages that download their own sources, with the book's commands: a list of files with their
 # MD5 sums, and wget.
 SELF_DOWNLOAD = ('xorg7-lib', 'xorg7-app', 'xorg7-font')
@@ -381,6 +548,30 @@ EXTRA = {
     'speex': ['speexdsp-1.2.1.tar.gz'],
     'lua': ['lua-5.4.8-shared_library-1.patch'],
     'libcdio': ['libcdio-paranoia-10.2+2.0.2.tar.bz2'],
+    'itstool': ['itstool-2.0.7-lxml-1.patch'],
+    'docbook-xsl-ns': ['docbook-xsl-1.79.2-stack_fix-1.patch'],
+    'sassc': ['libsass-3.6.6.tar.gz'],
+    'spidermonkey': ['spidermonkey-140.14.0-python_3.14_fixes-1.patch'],
+    'sdl3': ['SDL3-3.4.14-upstream_fixes-1.patch'],
+    'protobuf-c': ['protobuf-c-1.5.2-protobuf34_fix-1.patch'],
+    'nss': ['nss-standalone-1.patch'],
+    'ffmpeg': ['ffmpeg-9.0.1-chromium_method-1.patch'],
+    'cups-filters': ['cups-filters-2.0.1-security_fix-1.patch'],
+    'cracklib': ['cracklib-words-2.10.3.xz'],
+    'mitkrb': ['mitkrb-1.22.2-upstream_fix-1.patch', 'mitkrb-1.22.2-security_fix-1.patch',
+               'mitkrb-1.22.2-openssl_4_fixes-1.patch'],
+    'gpm': ['gpm-1.20.7-consolidated-1.patch', 'gpm-1.20.7-gcc15_fixes-1.patch'],
+    'libportal': ['libportal-0.9.1-qt6.9_fixes-1.patch'],
+}
+# Files the book names in "Additional Downloads" as plain text, not as a link, so the extractor
+# does not take them. It gives no MD5 sum for them either; computed from the official files on
+# 2026-11-30. Aspell: "You'll need to download at least one dictionary. The English dictionary is
+# given as an example below."
+UNLINKED = {
+    'aspell': [{'url': 'https://ftpmirror.gnu.org/aspell/dict/en/aspell6-en-2020.12.07-0.tar.bz2',
+                'md5': '5968764e9c3691c30e656a6df751249f', 'file': 'aspell6-en-2020.12.07-0.tar.bz2'}],
+    'ibus': [{'url': 'https://www.unicode.org/Public/17.0.0/ucd/UCD.zip',
+              'md5': 'aa35d214bbc24b3b8d07b96bb9db7dca', 'file': 'UCD.zip'}],
 }
 # The book gives no MD5 sum for these downloads; computed from the official files on 2026-11-29.
 OWN_MD5 = {
@@ -399,6 +590,21 @@ OWN_MD5 = {
     'libvpx-1.16.0-security_fix-1.patch': 'eebee0a95e077264e7a1f7b1afb024fd',
     'lua-5.4.8-shared_library-1.patch': 'dd9bafa25310f188f711b2670275e0cc',
     'libcdio-paranoia-10.2+2.0.2.tar.bz2': '02af739e2f0c33cb4fd9480bab690548',
+    # computed on 2026-11-30
+    'itstool-2.0.7-lxml-1.patch': '34e3b6b1c50f12b0c8cc2a2ddf2f35c0',
+    'docbook-xsl-1.79.2-stack_fix-1.patch': '8457bd6ee6b06fbc6dc540e1b096f766',
+    'spidermonkey-140.14.0-python_3.14_fixes-1.patch': '92417e79a74fdb6c4da4a772286b55ab',
+    'SDL3-3.4.14-upstream_fixes-1.patch': 'e5b935183c39a7e346bcfe6553b29b12',
+    'protobuf-c-1.5.2-protobuf34_fix-1.patch': 'a517a5fd7b3ebf5cea7d3528ca7462a8',
+    'nss-standalone-1.patch': 'f8a7ce473bd61792ef182cf0fb2d359a',
+    'ffmpeg-9.0.1-chromium_method-1.patch': 'e1972cc809fe72a8b8a711c8896ffa41',
+    'cups-filters-2.0.1-security_fix-1.patch': 'fcf57b9d57531347d7b5f35c92348ab2',
+    'mitkrb-1.22.2-upstream_fix-1.patch': '53ebe03fd1c1f47b86378d9f70567f6f',
+    'mitkrb-1.22.2-security_fix-1.patch': '88a0da655410a42c240c1f645dcbd4c6',
+    'mitkrb-1.22.2-openssl_4_fixes-1.patch': '44154a524f299ef609b5d8b57aff1132',
+    'gpm-1.20.7-consolidated-1.patch': '7f7d72b794c44c60afc122aca70838e0',
+    'gpm-1.20.7-gcc15_fixes-1.patch': 'd9978705320563da2a8353cfbe6825c3',
+    'libportal-0.9.1-qt6.9_fixes-1.patch': '71354c0762363408ca4cc0449ef36219',
 }
 # Files gone from the address their page gives: xscreensaver's site keeps only its newest version,
 # and libaio's file is gone from releases.pagure.org (both 404 on 2026-11-29). The book, "Getting
@@ -590,11 +796,117 @@ SKIP = {
     ('openldap', 5): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
     ('openldap', 6): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
     ('openldap', 7): 'the LDAP server: GnuPG needs only the client part, which blocks 0 and 1 install, "instead of the following ones"',
+    # stage 7
+    ('libadwaita1', 1): 'API documentation, needs Gi-DocGen',
+    ('spidermonkey', 3): 'the test suite, which is not run',
+    ('spidermonkey', 4): 'the JIT test suite, which is not run',
+    ('sdl3', 3): 'builds the tests, which are not run',
+    ('sdl2', 2): 'builds the tests, which are not run',
+    ('openjpeg2', 1): 'the test suite, which is not run',
+    ('ruby', 1): 'the CAPI documents, optional ("Optionally")',
+    ('ruby', 3): 'only for Ruby-On-Rails applications after an upgrade of Ruby; there are none',
+    ('enchant', 2): 'a test of the installation, by hand',
+    ('libavif', 1): 'the test suite, which is not run',
+    ('webkitgtk', 4): 'pre-built documentation, optional ("If you need the documentation")',
+    ('boost', 2): 'only when a new version is installed over a previous one; Boost was not installed before',
+    ('exempi', 0): 'only "If you intend to run the regression tests"; they are not run',
+    ('ffmpeg', 2): 'PDF and Postscript documentation, needs texlive',
+    ('ffmpeg', 3): 'API documentation, needs Doxygen',
+    ('ffmpeg', 5): 'installs the documentation of block 2, which is not made',
+    ('ffmpeg', 6): 'installs the documentation of block 3, which is not made',
+    ('ffmpeg', 7): 'the test suite FATE, which is not run',
+    ('ffmpeg', 8): 'the test suite FATE, which is not run',
+    ('ffmpeg', 9): 'the test suite FATE, which is not run',
+    ('gpgme', 1): 'the test suite, which is not run',
+    ('poppler', 2): 'documentation, optional',
+    ('poppler', 3): 'the encoding data, optional: "If you downloaded the additional encoding data package"',
+    ('poppler', 4): 'installs the encoding data of block 3, which is not unpacked',
+    ('glycin-gtk4', 1): 'documentation, needs Gi-DocGen',
+    ('ModemManager', 2): 'the ModemManager daemon at boot: the machine has no modem',
+    ('geoclue2', 2): 'optional: finding where the computer is with Google\'s service ("To use Google\'s Geolocation '
+                     'Service, an API key must be used"), through the WiFi source; the machine has no WiFi',
+    ('libwacom', 1): 'only "If upgrading from a previous version of libwacom"; it was not installed before',
+    ('libgusb', 1): 'API documentation, needs Gi-DocGen',
+    ('libgusb', 2): 'the test suite, which is not run',
+    ('colord', 2): 'man pages, need docbook-xml-5.0, which is not installed',
+    ('cups', 2): 'optional: "If you want to add a user to the Cups administrative group"',
+    ('cups', 3): 'only "If you didn\'t install xdg-utils"; it is installed just before',
+    ('gs', 2): 'the shared library libgs.so, "only used by external programs like asymptote, dvisvgm, and '
+               'ImageMagick"; none of them is built',
+    ('gs', 4): 'installs the shared library of block 2, which is not made',
+    ('gs', 6): 'fonts, optional: "If you wish, you can download additional fonts"',
+    ('gs', 7): 'a test in an X11 session, by hand',
+    ('NetworkManager', 3): 'pregenerated man pages, optional ("you can install")',
+    ('NetworkManager', 4): 'pregenerated HTML documentation, optional ("can also be installed")',
+    ('NetworkManager', 7): 'optional: "To prevent NetworkManager from updating the /etc/resolv.conf file"',
+    ('NetworkManager', 10): 'optional: NetworkManager-wait-online holds back services that need the network until '
+                            'there is a connection, as systemd-networkd-wait-online did before (README, step 124)',
+    ('colord-gtk', 1): 'the man page, needs docbook-xml-5.0, which is not installed',
+    ('cracklib', 3): 'a test, "If desired"',
+    ('cracklib', 4): 'a test of the Python module, "If desired"',
+    ('libpwquality', 2): 'optional: checks the strength of new passwords ("To configure the system to use the '
+                         'pam_pwquality module"); GNOME needs the library',
+    ('samba', 3): 'only "If upgrading from an old version of samba"; it was not installed before',
+    ('samba', 5): 'only to print to a printer attached to an SMB client; there is none',
+    ('samba', 6): 'the contents of /etc/samba/smb.conf, not a command; the Samba server is not used',
+    ('samba', 7): 'the contents of /etc/samba/smb.conf, not a command; the Samba server is not used',
+    ('samba', 8): 'more settings of /etc/samba/smb.conf, not a command',
+    ('samba', 9): 'the Samba server at boot: it is not used; GNOME needs the libraries',
+    ('samba', 10): 'the winbindd daemon at boot: it is not used',
+    ('libei', 1): 'the test suite, which is not run',
+    ('xwayland', 1): 'for the test suite, which is not run',
+    ('xwayland', 2): 'the test suite, which is not run',
+    ('xwayland', 4): 'only "If Xorg-Server-21.1.24 is not installed"; it is, since stage 3',
+    ('power-profiles-daemon', 3): 'example: listing the power profiles',
+    ('power-profiles-daemon', 4): 'example: choosing a power profile',
+    ('power-profiles-daemon', 5): 'example: choosing how the processor\'s speed is set, by hand',
+    ('gpm', 1): 'the manual in more formats, needs texlive',
+    ('gpm', 3): 'installs the manual of block 1, which is not made',
+    ('gpm', 5): 'only "If the mentioned parameters don\'t suit your needs"; they suit: /dev/input/mice is the '
+                'kernel\'s mouse interface (INPUT_MOUSEDEV)',
+    ('libnl', 2): 'API documentation, downloaded separately, optional ("If you wish")',
+    ('wpa_supplicant', 6): 'a wireless network to connect to; the machine has no WiFi',
+    ('wpa_supplicant', 7): 'a wireless network to connect to; the machine has no WiFi',
+    ('wpa_supplicant', 8): 'a wireless network to connect to; the machine has no WiFi',
+    # stage 8
+    ('librest', 1): 'API documentation, needs Gi-DocGen',
+    ('gnome-online-accounts', 1): 'API documentation, needs Gi-DocGen',
+    ('libgweather', 1): 'API documentation, needs Gi-DocGen',
+    ('libpeas', 1): 'API documentation, needs Gi-DocGen',
+    ('libshumate', 1): 'API documentation, needs Gi-DocGen',
+    ('tinysparql', 0): 'only when upgrading from a version known as Tracker; it was not installed before',
+    ('tinysparql', 3): 'man pages, need asciidoc, which is not installed',
+    ('gexiv2', 1): 'the test suite, which is not run',
+    ('localsearch', 0): 'only when upgrading from a version known as tracker-miners; it was not installed before',
+    ('localsearch', 1): 'a longer time limit for the tests, which are not run',
+    ('localsearch', 3): 'the test suite, which is not run',
+    ('xdg-desktop-portal-gnome', 2): 'only for a DESTDIR install',
+    ('dconf', 2): 'the editor, optional ("optionally install the editor")',
+    ('dconf', 3): 'installs the editor of block 2, which is not built',
+    ('libportal', 0): 'only "If a previous version of libportal is installed"; it was not installed before',
+    ('libportal', 3): 'API documentation, needs Gi-DocGen',
+    ('nautilus', 0): 'only "If you are upgrading from a previous version"; Nautilus was not installed before',
+    ('nautilus', 2): 'API documentation, needs Gi-DocGen',
+    ('nautilus', 4): 'only for a DESTDIR install',
+    ('mutter', 2): 'the test suite, which is not run',
+    ('mutter', 4): 'example: Mutter alone as a Wayland compositor; here GNOME Shell runs it',
+    ('mutter', 5): 'example: Mutter inside another Wayland session',
+    ('gnome-shell', 2): 'the test suite, which is not run',
+    ('gnome-session', 2): 'only "If you generated the documentation"; it is not generated',
+    ('gnome-session', 3): 'starting GNOME without a display manager; here GDM starts it',
+    ('gdm', 5): 'the book\'s command runs as the user gdm, which the book no longer creates: GDM 50 runs its login '
+                'screen as "dynamic users created with userdb" (its page), so the command would fail. And it is not '
+                'needed here: GNOME\'s power plugin does not suspend a virtual machine ("don\'t do any power saving '
+                'if we\'re a VM", gnome-settings-daemon-50.1, plugins/power/gsd-power-manager.c); МОЛЧАНИЕ-КНИГИ.md',
 }
 # The Xorg introduction page: "If you've decided to use the standard /usr prefix, you must omit
 # the remainder of this page and continue at util-macros".
 for i in range(5, 11):
     SKIP[('xorg7', i)] = 'for a prefix other than /usr; the book: with /usr, "omit the remainder of this page"'
+# "Configuring MIT Kerberos V5": a Kerberos server (KDC) of one's own, with example names in angle
+# brackets, and tests of it by hand. GNOME Control Center and Samba need the library only.
+for i in range(5, 16):
+    SKIP[('mitkrb', i)] = 'a Kerberos server (KDC) of one\'s own and tests of it by hand; GNOME needs the library only'
 # The personal firewall of the book lets nothing in that this computer did not ask for, so it
 # would lock out the SSH logins of stage 1. Its section "BusyBox" says how to let a service in:
 # "add the following lines into the script before the logging rules"; "which ports you have to
@@ -646,6 +958,11 @@ CHANGE[('mesa', 2, 6)] = CHANGE[('mesa', 2)][:2] + [
      'only swrast, "for using the CPU for 3D rasterization ... it should be only used if the GPU is not '
      'supported by other drivers": QEMU\'s standard VGA card has no 3D driver'),
 ]
+# Mesa again in stage 7 (AGAIN): the drivers of stage 6, but the book's platforms, x11 and wayland.
+CHANGE[('mesa', 2, 7)] = CHANGE[('mesa', 2, 6)][1:]
+# "To allow regular users to configure network connections, you should add them to the netdev group"
+CHANGE[('NetworkManager', 8)] = ('<username>', USER, f'the normal user {USER}: "To allow regular users to configure '
+                                 'network connections, you should add them to the netdev group"')
 # Lines put in front of a block.
 BEFORE = {
     # "simply change to the directory, and as the root user, execute ... make install-<unit>"
@@ -655,6 +972,16 @@ BEFORE = {
     # is writable only by the system administrator"
     ('postlfs-config-profile', 7): 'install -v -dm755 /etc/skel',
     ('TTF-and-OTF-fonts', 0): '# The book\'s example, the DejaVu fonts (DEJAVU_DL in gen_blfs.py): this step runs in their unpacked folder.',
+    ('gpm', 4): f'cd {SRC}/{UNITS}',
+    # NetworkManager takes the network over from systemd-networkd after the next boot.
+    ('NetworkManager', 9): '''# The book, just before this block: "If using Network Manager to manage an interface, any previous
+# configuration for that interface should be removed". LFS 9.2.1 made it for systemd-networkd
+# (build/steps/124-ch9-network.sh).
+rm -fv /etc/systemd/network/10-eth-dhcp.network
+# LFS 9.2.1: "If you will not use systemd-networkd for network configuration", disable this service.
+# Waiting for the network is NetworkManager-wait-online's job now: "systemctl enable NetworkManager"
+# below enables it too (its unit says "Also=NetworkManager-wait-online.service").
+systemctl disable systemd-networkd-wait-online''',
 }
 for sid in SELF_DOWNLOAD:
     # The list of files and the folder of downloads go next to the other BLFS sources. A step that
@@ -695,6 +1022,13 @@ WAIVED = {
     ('xdg-desktop-portal', 'xdg-desktop-portal-lxqt'): 'the book: a backend "such as" four of them "and/or"; '
                                                        'xdg-desktop-portal-gtk, "using GTK", is built (AT_RUNTIME)',
     ('libvpx', 'yasm'): 'the book: "yasm-1.3.0 or NASM-3.02"; NASM is built (stage 5)',
+    # stages 7 and 8
+    ('poppler', 'qt6'): 'the book: "(required for PDF support in okular-26.04.3)"; Okular is a KDE program, not built',
+    ('gjs', 'valgrind'): 'not recommended: the book lists it under "Optional (for tests)", and the tests are not run',
+    ('xdg-utils', 'Links'): 'the book: "one of Lynx-2.9.3, Links-2.30, or W3m"; Lynx is built before it',
+    ('mupdf', 'x-window-system'): 'the book: "Required (runtime): a graphical environment"; Xorg came in stage 3, '
+                                  'and GNOME is built in stage 8',
+    ('libportal', 'xdg-desktop-portal-lxqt'): 'the book: "(if running a LXQt desktop environment)"; this one is GNOME',
 }
 # Kernel options to check besides the ones a page lists. The iptables page: "The above options
 # are enough for running Creating a Personal Firewall With iptables below": they switch on, by
@@ -719,12 +1053,23 @@ KERNEL_PICK = {
     # All but Twofish, which is marked "# For tests:".
     'cryptsetup': ['MD', 'BLK_DEV_DM', 'DM_CRYPT', 'CRYPTO', 'CRYPTO_AES', 'CRYPTO_XTS', 'CRYPTO_SHA256',
                    'CRYPTO_USER_API_SKCIPHER'],
+    # The third one, LSM, is a list of names, not a switch (KERNEL_LIST).
+    'localsearch': ['SECURITY', 'SECURITY_LANDLOCK'],
+}
+# Options that are lists of names, and the name a page wants in the list. Localsearch: "(landlock)
+# Ordered list of enabled LSMs", and "List more Linux Security Modules here (separated with comma)
+# if needed". The list LFS's configuration gets from the kernel starts with landlock already.
+KERNEL_LIST = {
+    'localsearch': ('LSM', 'landlock'),
 }
 # Pages whose kernel options this system does not need, and why.
 KERNEL_SKIP = {
     'keyutils': '"If running the test suite, some tests needs the following kernel features"; the tests are not run',
     'bluez': '"If you are building this package to use bluetooth devices (rather than as a build dependency)": '
              'here it is a build dependency of PipeWire, and the machine has no Bluetooth',
+    'cups': '"If you want to use the kernel usblp driver" and "If you have a parallel printer"; the machine has '
+            'no printer',
+    'NetworkManager': '"If you wish to run the tests"; the tests are not run',
 }
 # What the marks of the book's kernel menus ask for. "Up to you" marks are left as they are.
 KERNEL_ON = ('[*]', '<*>', '<*/M>', '{*/M}', '-*-')
@@ -788,6 +1133,8 @@ def header(sec):
     lines = [f'# BLFS 13.1-systemd, {sec["chapter"]}: {sec["title"]} (page "{sec["id"]}")']
     for d in sec.get('downloads', []):
         lines.append(f'# {d["kind"]}: {d["url"]}' + (f'  md5 {d["md5"]}' if d.get('md5') else ''))
+    for d in UNLINKED.get(sec['id'], []):
+        lines.append(f'# extra, named on the page without a link (UNLINKED in gen_blfs.py): {d["url"]}')
     for dep in sec.get('deps', {}).values():
         lines.append(f'# {dep["text"][:300]}')
     for (page, dep), why in ERRATA_DEPS.items():
@@ -903,6 +1250,18 @@ def kernel_options(sid):
     return list(dict.fromkeys(on)), list(dict.fromkeys(off))
 
 
+def kernel_list_check(sids, config):
+    """Lines that prove each option of KERNEL_LIST has its name in the list."""
+    lines = ''
+    for sid in sids:
+        if sid in KERNEL_LIST:
+            option, name = KERNEL_LIST[sid]
+            lines += (f'# Page "{sid}": {name} in the list {option} (KERNEL_LIST in gen_blfs.py).\n'
+                      f'grep -Eq \'^CONFIG_{option}="([^"]*,)?{name}(,[^"]*)?"$\' {config} || '
+                      f'{{ echo "NOT IN THE LIST {option}: {name}"; bad=1; }}\n')
+    return lines
+
+
 def kernel_step(sids, suffix, check_note, intro):
     """LFS chapter 10.3 again: the commands of the LFS build's kernel step, with the options
     the pages sids ask for added to the configuration. The files it replaces are kept as
@@ -927,7 +1286,7 @@ for o in {' '.join(on)}; do scripts/config --enable $o; done
 # BLFS: {check_note}
 for o in {' '.join(check)}; do grep -Eq "^CONFIG_$o=(y|m)$" .config || {{ echo "NOT ENABLED: $o"; bad=1; }}; done
 ''' + (f'for o in {" ".join(off)}; do ! grep -Eq "^CONFIG_$o=(y|m)$" .config || {{ echo "NOT DISABLED: $o"; bad=1; }}; done\n' if off else '') +
-        '[ "$bad" = 0 ]\nmake\n')
+        kernel_list_check(sids, '.config') + '[ "$bad" = 0 ]\nmake\n')
     boot = re.findall(r'^cp -iv \S+ (/boot/\S+)$', text, re.M)
     if len(boot) != 3:
         sys.exit(f'expected 3 files copied to /boot, found {boot}')
@@ -964,10 +1323,12 @@ def kernel_check_step(sids, intro):
         o_on, o_off = kernel_options(sid)
         on += [o for o in o_on + KERNEL_ALSO.get(sid, []) if o not in on]
         off += [o for o in o_off if o not in off]
+    lists = [KERNEL_LIST[sid][0] for sid in sids if sid in KERNEL_LIST]
     body = intro + f'''bad=0
 for o in {' '.join(on)}; do grep -Eq "^CONFIG_$o=(y|m)$" {config[0]} || {{ echo "NOT ENABLED: $o"; bad=1; }}; done
-''' + (f'for o in {" ".join(off)}; do ! grep -Eq "^CONFIG_$o=(y|m)$" {config[0]} || {{ echo "NOT DISABLED: $o"; bad=1; }}; done\n' if off else '') + f'''[ "$bad" = 0 ]
-grep -E "^CONFIG_({'|'.join(on)})=" {config[0]}
+''' + (f'for o in {" ".join(off)}; do ! grep -Eq "^CONFIG_$o=(y|m)$" {config[0]} || {{ echo "NOT DISABLED: $o"; bad=1; }}; done\n' if off else '') + \
+        kernel_list_check(sids, config[0]) + f'''[ "$bad" = 0 ]
+grep -E "^CONFIG_({'|'.join(on + lists)})=" {config[0]}
 '''
     add('kernel-check', 'system', None, body)
 
@@ -1065,6 +1426,12 @@ def stage_downloads(pages):
                 sys.exit(f'{file}: the book gives an MD5 sum now; drop it from OWN_MD5')
             d['md5'] = d.get('md5') or OWN_MD5[file]
             dls.append(d)
+        for d in UNLINKED.get(sid, []):
+            if not any(d['url'] in b['before'] for b in by_id[sid]['blocks']):
+                sys.exit(f'{sid}: the page does not name {d["url"]}')
+            if any(x['file'] == d['file'] for x in by_id[sid]['downloads']):
+                sys.exit(f'{sid}: the extractor takes {d["file"]} now; drop it from UNLINKED')
+            dls.append(d)
     unused = set(OWN_MD5) - {file for files in EXTRA.values() for file in files}
     if unused:
         sys.exit(f'OWN_MD5 has files nothing downloads: {unused}')
@@ -1124,37 +1491,88 @@ def stage5():
         add(sid, 'system', tarballs[sid], header(by_id[sid]) + note + render(sid, wanted))
 
 
+def once_in_stage(pages, n, earlier):
+    """A page comes once in a stage; a page of an earlier stage only with its reason in AGAIN."""
+    sids = [sid for sid, _ in pages]
+    for sid in sids:
+        if sids.count(sid) > 1:
+            sys.exit(f'{sid} is in stage {n} twice')
+        if sid in earlier and (sid, n) not in AGAIN:
+            sys.exit(f'{sid} was built in an earlier stage: add it to AGAIN, with the reason')
+
+
+def kernel_pages(pages, n=None):
+    """The pages that ask for kernel options, without KERNEL_SKIP, and without the pages that stage n
+    builds again (AGAIN): their options went in when they were first built."""
+    return [sid for sid, _ in pages if by_id[sid].get('kernel') and sid not in KERNEL_SKIP and (sid, n) not in AGAIN]
+
+
 def stage6():
     earlier = [sid for sid, _ in STAGE1 + STAGE2 + STAGE3 + STAGE4 + STAGE5] + [PROFILE[0]]
     check_deps(STAGE6, earlier)
-    sids = [sid for sid, _ in STAGE6]
-    for sid in sids:
-        if sids.count(sid) > 1:
-            sys.exit(f'{sid} is in stage 6 twice')
-        if sid in earlier and sid not in AGAIN:
-            sys.exit(f'{sid} was built in an earlier stage: add it to AGAIN, with the reason')
+    once_in_stage(STAGE6, 6, earlier)
     for sid in KERNEL_SKIP:
         if not by_id[sid].get('kernel'):
             sys.exit(f'KERNEL_SKIP: the page {sid} asks for no kernel options')
     dls, tarballs = stage_downloads(STAGE6)
     sources_step(6, 'system', dls)
-
-    def kernel_pages(pages):
-        return [sid for sid, _ in pages if by_id[sid].get('kernel') and sid not in KERNEL_SKIP]
     # The new kernel starts from LFS's configuration again: the options of stages 2, 3 and 5 go in once more.
-    new = [sid for sid in kernel_pages(STAGE6) if sid not in AGAIN]
+    new = kernel_pages(STAGE6, 6)
     ksids = list(dict.fromkeys(['iptables'] + kernel_pages(STAGE3) + kernel_pages(STAGE5) + new))
+    skipped = [sid for sid in KERNEL_SKIP if sid in dict(STAGE6)]
     tarball, body = kernel_step(ksids, '.before-volman', 'prove the options of these pages took effect',
                                 f'''# Stage 6, the kernel: LFS 13.1 chapter 10.3 "Linux-{{version}}" once more, with the same commands
 # as when LFS was built (build/steps/{{name}}.sh), plus the options of the pages of stages 2, 3 and 5,
 # as the kernel that runs now has them, and of the pages {', '.join(f'"{s}"' for s in new)}.
-# Not of {' and '.join(f'"{s}"' for s in KERNEL_SKIP)} (KERNEL_SKIP in gen_blfs.py).
+# Not of {' and '.join(f'"{s}"' for s in skipped)} (KERNEL_SKIP in gen_blfs.py).
 # The system runs the new kernel after the next boot.
 ''')
     add('kernel', 'system', tarball, body)
     for sid, wanted in STAGE6:
-        note = f'# Built again (AGAIN in gen_blfs.py): {AGAIN[sid]}.\n' if sid in AGAIN else ''
+        note = f'# Built again (AGAIN in gen_blfs.py): {AGAIN[(sid, 6)]}.\n' if (sid, 6) in AGAIN else ''
         add(sid, 'system', tarballs[sid], header(by_id[sid]) + note + render(sid, wanted))
+
+
+def stage7():
+    earlier = [sid for sid, _ in STAGE1 + STAGE2 + STAGE3 + STAGE4 + STAGE5 + STAGE6] + [PROFILE[0]]
+    check_deps(STAGE7, earlier)
+    once_in_stage(STAGE7, 7, earlier)
+    dls, tarballs = stage_downloads(STAGE7)
+    sources_step(7, 'system', dls)
+    # The new kernel starts from LFS's configuration again: the options of stages 2, 3, 5 and 6 go in
+    # once more. Stage 8's go in now too: the system boots between the two stages anyway.
+    new, later = kernel_pages(STAGE7, 7), kernel_pages(STAGE8, 8)
+    ksids = list(dict.fromkeys(['iptables'] + kernel_pages(STAGE3) + kernel_pages(STAGE5) +
+                               kernel_pages(STAGE6, 6) + new + later))
+    skipped = [sid for sid in KERNEL_SKIP if sid in dict(STAGE7)]
+    tarball, body = kernel_step(ksids, '.before-gnome', 'prove the options of these pages took effect',
+                                f'''# Stage 7, the kernel: LFS 13.1 chapter 10.3 "Linux-{{version}}" once more, with the same commands
+# as when LFS was built (build/steps/{{name}}.sh), plus the options of the pages of stages 2, 3, 5 and 6,
+# as the kernel that runs now has them, of the pages {' and '.join(f'"{s}"' for s in new)}, and of the page
+# {' and '.join(f'"{s}"' for s in later)} of stage 8: the system boots between the two stages anyway.
+# Not of {' and '.join(f'"{s}"' for s in skipped)} (KERNEL_SKIP in gen_blfs.py).
+# The system runs the new kernel after the next boot.
+''')
+    add('kernel', 'system', tarball, body)
+    for sid, wanted in STAGE7:
+        note = f'# Built again (AGAIN in gen_blfs.py): {AGAIN[(sid, 7)]}.\n' if (sid, 7) in AGAIN else ''
+        add(sid, 'system', tarballs[sid], header(by_id[sid]) + note + render(sid, wanted))
+
+
+def stage8():
+    earlier = [sid for sid, _ in STAGE1 + STAGE2 + STAGE3 + STAGE4 + STAGE5 + STAGE6 + STAGE7] + [PROFILE[0]]
+    check_deps(STAGE8, earlier)
+    once_in_stage(STAGE8, 8, earlier)
+    dls, tarballs = stage_downloads(STAGE8)
+    sources_step(8, 'system', dls)
+    kernel = kernel_pages(STAGE8, 8)
+    pages = f'The page "{kernel[0]}" asks' if len(kernel) == 1 else \
+        'The pages ' + ', '.join(f'"{s}"' for s in kernel) + ' ask'
+    kernel_check_step(kernel, f'''# {pages} for kernel options. Stage 7 built the kernel with them
+# already, so it is not built again: this step proves it.
+''')
+    for sid, wanted in STAGE8:
+        add(sid, 'system', tarballs[sid], header(by_id[sid]) + render(sid, wanted))
 
 
 for file in MOVED:
@@ -1173,6 +1591,10 @@ elif stage == 5:
     stage5()
 elif stage == 6:
     stage6()
+elif stage == 7:
+    stage7()
+elif stage == 8:
+    stage8()
 else:
     sys.exit(f'no stage {stage}')
 

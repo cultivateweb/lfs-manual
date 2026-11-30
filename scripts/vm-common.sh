@@ -28,6 +28,8 @@ vm_ssh() { ssh "${SSH_OPTS[@]}" root@127.0.0.1 "$@"; }
 #   BUILD=blfs4  BLFS stage 4, git and Rust, the same way.
 #   BUILD=blfs5  BLFS stage 5, the Xfce desktop, the same way.
 #   BUILD=blfs6  BLFS stage 6, thunar-volman with Gvfs and GTK 4, the same way.
+#   BUILD=blfs7  BLFS stage 7, what GNOME needs from other chapters, the same way.
+#   BUILD=blfs8  BLFS stage 8, GNOME itself, the same way.
 # BUILD_LOCAL: the plan here; BUILD_REMOTE: where it runs; BUILD_DRIVER: the driver put next to
 # it (the LFS plan has its own); BUILD_LOGS: where build-logs.sh copies the logs back.
 BUILD=${BUILD:-lfs}
@@ -46,7 +48,11 @@ case "$BUILD" in
          BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build5" ;;
   blfs6) BUILD_LOCAL="$ROOT/blfs/build6"; BUILD_REMOTE=/home/lfs/blfs-build6; BUILD_HOST=lfs
          BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build6" ;;
-  *) echo "BUILD must be lfs, blfs, blfs2, blfs3, blfs4, blfs5 or blfs6, not '$BUILD'" >&2; exit 1 ;;
+  blfs7) BUILD_LOCAL="$ROOT/blfs/build7"; BUILD_REMOTE=/home/lfs/blfs-build7; BUILD_HOST=lfs
+         BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build7" ;;
+  blfs8) BUILD_LOCAL="$ROOT/blfs/build8"; BUILD_REMOTE=/home/lfs/blfs-build8; BUILD_HOST=lfs
+         BUILD_DRIVER="$ROOT/blfs/driver"; BUILD_LOGS="$ROOT/blfs/logs/build8" ;;
+  *) echo "BUILD must be lfs, blfs, blfs2, blfs3, blfs4, blfs5, blfs6, blfs7 or blfs8, not '$BUILD'" >&2; exit 1 ;;
 esac
 # The finished LFS system while it runs on its own (scripts/run-lfs.sh): SSH as user lfs, with a key.
 LFS_SSH_PORT=2261

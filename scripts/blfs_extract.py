@@ -33,7 +33,9 @@ def pre_text(fragment):
 
 def downloads(pkg_html):
     """Download links of the 'package' part, in page order, with the MD5 sums that follow them."""
-    extra_from = pkg_html.find('Additional Downloads')
+    # The extra files start at the heading "Additional Downloads"; on the page libnl, at "Optional Download".
+    extra_from = min((i for i in (pkg_html.find('Additional Downloads'), pkg_html.find('Optional Download')) if i >= 0),
+                     default=-1)
     out = []
     for m in re.finditer(r'<li class="listitem">(.*?)</li>', pkg_html, re.S):
         item = m[1]
