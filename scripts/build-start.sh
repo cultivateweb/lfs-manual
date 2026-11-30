@@ -1,6 +1,7 @@
 #!/bin/bash
-# Starts (or continues) the build, detached from this terminal: in tmux in the builder VM, or as a
-# background service (systemd-run) in the booted LFS system for BUILD=blfs2 and BUILD=blfs3.
+# Starts (or continues) the build, detached from this terminal: in tmux in the Debian builder VM, or
+# as a background service (systemd-run) in an LFS system: the booted LFS for BUILD=blfs2 and later,
+# and the builder made of LFS (BUILDER=lfs, vm-common.sh), which has no tmux.
 # For BLFS: BUILD=blfs scripts/build-start.sh
 # Watch it with: scripts/build-watch.sh  (tmux attach shows a blank screen: the driver writes only to log files)
 set -euo pipefail
@@ -11,6 +12,13 @@ if [ "$BUILD_HOST" = lfs ]; then
   # and kills a compiler, the step fails and the driver says so (OOMPolicy=continue); by default
   # systemd would stop the whole service, driver and all, without a word in the logs.
   lfs_ssh "echo $LFS_PASSWORD | sudo -S -p '' systemd-run --unit=$BUILD --collect --quiet -p OOMPolicy=continue /bin/bash $BUILD_REMOTE/driver.sh"
+  echo started
+  exit 0
+fi
+if [ "$BUILDER" = lfs ]; then
+  # Root logs in to this builder itself, so no sudo. OOMPolicy=continue: as above.
+  if vm_ssh "systemctl is-active --quiet $BUILD"; then echo 'build is already running'; exit 0; fi
+  vm_ssh "systemd-run --unit=$BUILD --collect --quiet -p OOMPolicy=continue /bin/bash $BUILD_REMOTE/driver.sh"
   echo started
   exit 0
 fi

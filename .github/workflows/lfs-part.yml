@@ -1,5 +1,7 @@
 # One part of the LFS build, called from build.yml: continue the build for at most `minutes`
 # minutes, then stop between two steps and hand the disks on as the artifact vm-state.
+# The builder is Debian, or (builder: lfs) the disk lfs-disk of the run builder_run: see BUILDER in
+# scripts/vm-common.sh.
 name: LFS, одна часть
 on:
   workflow_call:
@@ -10,12 +12,19 @@ on:
       minutes:
         type: number
         required: true
+      builder:
+        type: string
+        default: debian
+      builder_run:
+        type: string
+        default: ''
     outputs:
       state:
         description: finished, stopped or failed
         value: ${{ jobs.part.outputs.state }}
 permissions:
   contents: read
+  actions: read  # to take the disk of an earlier run (builder: lfs)
 jobs:
   part:
     name: Сборка
@@ -24,15 +33,24 @@ jobs:
     env:
       VM_CPUS: 4
       VM_CPU_MODEL: 'Haswell-v2,-pcid'  # one processor model on every GitHub machine: see vm-common.sh
+      BUILDER: ${{ inputs.builder }}
     outputs:
       state: ${{ steps.build.outputs.state }}
     steps:
       - uses: actions/checkout@v7
       - name: QEMU и KVM
         run: scripts/ci/prepare.sh
+      - name: Скачать LFS для сборочной машины
+        if: inputs.part == 1 && inputs.builder == 'lfs'
+        uses: actions/download-artifact@v8
+        with:
+          name: lfs-disk
+          path: builder-disk
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.builder_run }}
       - name: Создать сборочную машину
         if: inputs.part == 1
-        run: scripts/vm-create.sh
+        run: BUILDER_DISK=builder-disk/lfs.qcow2 scripts/vm-create.sh && rm -rf builder-disk
       - name: Скачать диски прошлой части
         if: inputs.part > 1
         uses: actions/download-artifact@v8

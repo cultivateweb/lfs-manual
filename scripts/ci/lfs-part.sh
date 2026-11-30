@@ -16,8 +16,9 @@ minutes() { echo $(( ($(date +%s) - t0) / 60 )); }
 
 set -e
 scripts/vm-start.sh
-# On the first start cloud-init is still installing the build tools.
-vm_ssh 'cloud-init status --wait >/dev/null; cloud-init status'
+# On the first start cloud-init is still installing the build tools (on Debian; a builder made of
+# LFS has them).
+[ "$BUILDER" = lfs ] || vm_ssh 'cloud-init status --wait >/dev/null; cloud-init status'
 scripts/build-push.sh
 scripts/build-start.sh
 set +e

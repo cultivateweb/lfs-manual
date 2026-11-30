@@ -15,6 +15,17 @@ VM_MEM=${VM_MEM:-8G}
 # (.github/workflows). Without pcid: only the kernel uses it, and KVM on AMD processors does not
 # give it.
 VM_CPU_MODEL=${VM_CPU_MODEL:-host}
+# What the builder VM is (vm-create.sh, vm-start.sh, build-start.sh):
+#   debian  Debian 13 from its cloud image, set up by cloud-init. The default: the very first LFS
+#           can only be built on another system.
+#   lfs     a finished LFS system with BLFS stage 1 (wget, OpenSSH), such as the disk lfs-disk of a
+#           GitHub run. vm-create.sh copies it from BUILDER_DISK and readies the copy with
+#           builder-prep.py. It meets the book's list of what the builder needs (chapter 2.2).
+BUILDER=${BUILDER:-debian}
+case "$BUILDER" in
+  debian|lfs) ;;
+  *) echo "BUILDER must be debian or lfs, not '$BUILDER'" >&2; exit 1 ;;
+esac
 SSH_OPTS=(-F /dev/null -i "$VM/ssh/id_ed25519" -p "$SSH_PORT"
           -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
           -o ConnectTimeout=5 -o ServerAliveInterval=30
