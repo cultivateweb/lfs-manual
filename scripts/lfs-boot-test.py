@@ -192,7 +192,15 @@ def run(command, timeout=60):
     send(command)
     out = expect('\n' + re.escape(PROMPT), timeout)
     # drop the echoed command
-    return out.split('\n', 1)[1] if '\n' in out else ''
+    out = out.split('\n', 1)[1] if '\n' in out else ''
+    # The serial port is the kernel's console too: a kernel message can land in the middle of an
+    # answer (on GitHub on 2026-11-30, "clocksource: Watchdog remote CPU 3 read timed out" came
+    # first in the answer of "certificates"). Such a line starts with the time since boot in
+    # brackets; it is shown apart and not taken as the answer.
+    kernel = re.findall(r'(?m)^\[ *\d+\.\d+\] .*$', out)
+    for line in kernel:
+        print(f'      kernel message: {line.strip()}')
+    return re.sub(r'(?m)^\[ *\d+\.\d+\] .*(\n|$)', '', out)
 
 
 CHECKS = [
