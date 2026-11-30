@@ -1,4 +1,3 @@
-systemctl disable systemd-networkd-wait-online
 cat > /etc/systemd/network/10-eth-dhcp.network << "EOF"
 [Match]
 Name=en*

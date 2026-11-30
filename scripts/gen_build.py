@@ -229,7 +229,9 @@ add('ch8-stripping', 'chroot', None, 'set +e\n' + blocks('ch-system-stripping', 
 add('ch8-cleanup', 'chroot', None, 'set +e\n' + blocks('ch-system-cleanup', [0, 1, 2, 3]))
 
 # ---------- chapter 9: system configuration ----------
-add('ch9-network', 'chroot', None, blocks('ch-config-network', [0]) + r'''cat > /etc/systemd/network/10-eth-dhcp.network << "EOF"
+# Block 0 of 9.2.1, "systemctl disable systemd-networkd-wait-online", is only "If you will not use
+# systemd-networkd for network configuration". This system does use it, so the block is not taken.
+add('ch9-network', 'chroot', None, r'''cat > /etc/systemd/network/10-eth-dhcp.network << "EOF"
 [Match]
 Name=en*
 
