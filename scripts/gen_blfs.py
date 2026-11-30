@@ -963,6 +963,17 @@ CHANGE[('mesa', 2, 7)] = CHANGE[('mesa', 2, 6)][1:]
 # "To allow regular users to configure network connections, you should add them to the netdev group"
 CHANGE[('NetworkManager', 8)] = ('<username>', USER, f'the normal user {USER}: "To allow regular users to configure '
                                  'network connections, you should add them to the netdev group"')
+# The page WebKitGTK, in its text and not in a command: "some source files of this package require
+# more than 4 GiB of RAM to be built. As the result, you should pass -j <N> to ninja (replacing <N>
+# with the quotient of the amount of available RAM and 4 GiB) to limit the number of parallel jobs
+# and avoid the job from being killed by the kernel OOM killer". The RAM is MemTotal of
+# /proc/meminfo; at least one job, since ninja takes -j0 as "no limit". Both builds, GTK 3 and GTK 4.
+WEBKIT_JOBS = ('\nninja', '\nninja -j$(awk \'/^MemTotal:/ { n = int($2 / (4 * 1024 * 1024)); print (n < 1 ? 1 : n) }\' '
+                          '/proc/meminfo)',
+               '-j <N> for ninja, "the quotient of the amount of available RAM and 4 GiB": "some source files of '
+               'this package require more than 4 GiB of RAM to be built"')
+CHANGE[('webkitgtk', 0)] = WEBKIT_JOBS
+CHANGE[('webkitgtk', 2)] = WEBKIT_JOBS
 # Lines put in front of a block.
 BEFORE = {
     # "simply change to the directory, and as the root user, execute ... make install-<unit>"
