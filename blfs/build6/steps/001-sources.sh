@@ -1,5 +1,8 @@
 # BLFS sources of this stage go to /sources/blfs. The LFS system downloads them itself, with the
 # wget it got in stage 1, and checks each file against the MD5 sum the book gives on its page.
+# A file that does not come from the address on its page, or comes with another MD5 sum, is taken
+# from the BLFS package server, as the book says (MIRROR in gen_blfs.py). A file already here is
+# kept only if its MD5 sum is right.
 # libaio-0.3.113.tar.gz is gone from the address on its page:
 #   https://releases.pagure.org/libaio/libaio-0.3.113.tar.gz
 # It comes from the BLFS package server instead, as the book says (MOVED in gen_blfs.py).
@@ -95,10 +98,23 @@ a6554fb50022d762021fc1e949e01520  libnvme-1.16.2.tar.gz  https://github.com/linu
 467f7d017234e5aab24d8e0a4e09deff  gvfs-1.60.2.tar.xz  https://download.gnome.org/sources/gvfs/1.60/gvfs-1.60.2.tar.xz
 34c8e0af77ea3894db7e3d164998f9bf  thunar-volman-4.20.0.tar.bz2  https://archive.xfce.org/src/xfce/thunar-volman/4.20/thunar-volman-4.20.0.tar.bz2
 EOF
+mirror=https://ftp.osuosl.org/pub/blfs/13.1
+missing=
 while read -r md5 file url; do
-  if [ ! -e "$file" ]; then
-    wget -nv -O "$file.part" "$url"
-    mv -v "$file.part" "$file"
-  fi
+  if [ -e "$file" ] && echo "$md5  $file" | md5sum -c --status; then continue; fi
+  first=${file:0:1}
+  for from in "$url" "$mirror/${first,,}/$file"; do
+    rm -f "$file.part"
+    if wget -nv -O "$file.part" "$from" && echo "$md5  $file.part" | md5sum -c --status; then
+      mv -v "$file.part" "$file"
+      continue 2
+    fi
+    size=$(stat -c %s "$file.part" 2>/dev/null || echo 0)
+    title=$(grep -aom1 '<title>[^<]*' "$file.part" 2>/dev/null | cut -c8- || true)
+    echo "not the file the book means: $from ($size bytes${title:+, a page titled \"$title\"})"
+  done
+  rm -f "$file.part" "$file"
+  missing="$missing $file"
 done < md5sums.stage6
+[ -z "$missing" ] || { echo "could not get:$missing"; exit 1; }
 cut -d' ' -f1-3 md5sums.stage6 | md5sum -c

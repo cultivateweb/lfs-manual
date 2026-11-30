@@ -1,10 +1,13 @@
 # Full build on GitHub's machines: LFS, then BLFS stages 1 and 2, each with its boot test, then
-# stage 3, graphics, with the book's test of Xorg.
+# stage 3, graphics, with the book's test of Xorg, then stages 4–6 (git and Rust, the Xfce desktop,
+# thunar-volman) with their boot tests.
 # Started by hand: the Actions tab, «Полная сборка», Run workflow (or: gh workflow run build.yml).
 # A job may run at most 6 hours, so LFS goes in up to four parts (lfs-part.yml). Between the
 # parts the virtual machine disks travel as the artifact vm-state, kept for two days.
 # The result: the artifacts lfs-disk (the system after stage 2, a compressed qcow2 disk),
-# lfs-disk-graphics (after stage 3) and the logs.
+# lfs-disk-graphics (after stage 3), lfs-disk-xfce (after stage 6) and the logs.
+# The input start begins later, on the disk of an earlier run (from_run): 3 — from stage 3, on its
+# lfs-disk; 4 — stages 4–6, on its lfs-disk-graphics. Its SSH keys (vm-ssh) are kept for two days.
 name: Полная сборка
 on:
   workflow_dispatch:
@@ -13,11 +16,21 @@ on:
         description: Через сколько минут остановить первую часть LFS (меньше — чтобы быстро проверить переход между частями)
         type: number
         default: 240
+      start:
+        description: 'С чего начать: lfs — с нуля; 3 — с этапа 3, 4 — с этапа 4, оба на диске прошлого запуска'
+        type: choice
+        options: [lfs, '3', '4']
+        default: lfs
+      from_run:
+        description: Номер прошлого запуска, если start — 3 или 4 (его ключи SSH хранятся 2 дня)
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
   lfs-1:
     name: LFS, часть 1
+    if: inputs.start == 'lfs'
     uses: ./.github/workflows/lfs-part.yml
     with:
       part: 1
@@ -105,9 +118,12 @@ jobs:
     needs: blfs
     # Without a condition GitHub skips this job: it runs only if every job before it, however far
     # back, succeeded, and LFS parts 2–4 are usually skipped.
-    if: ${{ !cancelled() && needs.blfs.result == 'success' }}
+    if: ${{ !cancelled() && (needs.blfs.result == 'success' || inputs.start == '3') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read  # to take the disk of an earlier run (start: 3)
     env:
       VM_CPUS: 4
       VM_CPU_MODEL: 'Haswell-v2,-pcid'  # one processor model on every GitHub machine: see vm-common.sh
@@ -116,18 +132,32 @@ jobs:
       - uses: actions/checkout@v7
       - name: QEMU и KVM
         run: scripts/ci/prepare.sh
+      # A token and a run number only when the disk comes from an earlier run: without a token the
+      # action takes this run's artifact, as before.
       - name: Скачать готовую систему
         uses: actions/download-artifact@v8
         with:
           name: lfs-disk
           path: vm
+          github-token: ${{ inputs.start == '3' && github.token || '' }}
+          run-id: ${{ inputs.start == '3' && inputs.from_run || github.run_id }}
       - name: Скачать ключи SSH
         uses: actions/download-artifact@v8
         with:
           name: vm-ssh
           path: vm/ssh
+          github-token: ${{ inputs.start == '3' && github.token || '' }}
+          run-id: ${{ inputs.start == '3' && inputs.from_run || github.run_id }}
       - name: Права на ключи
         run: chmod 700 vm/ssh && chmod 600 vm/ssh/*_ed25519 && ls -l vm vm/ssh
+      - name: Передать ключи SSH дальше
+        # So that a later run may begin with stage 4 on this run's disk.
+        if: inputs.start == '3'
+        uses: actions/upload-artifact@v7
+        with:
+          name: vm-ssh
+          path: vm/ssh
+          retention-days: 2
       - name: Графика
         run: scripts/ci/graphics.sh
       - name: Сжать систему с графикой
@@ -147,6 +177,62 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: logs-graphics
+          path: blfs/logs
+          if-no-files-found: ignore
+          retention-days: 30
+
+  desktop:
+    name: BLFS этапы 4–6, git, Rust и Xfce
+    needs: graphics
+    if: ${{ !cancelled() && (needs.graphics.result == 'success' || inputs.start == '4') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read  # to take the disk of an earlier run (start: 4)
+    env:
+      VM_CPUS: 4
+      VM_CPU_MODEL: 'Haswell-v2,-pcid'  # one processor model on every GitHub machine: see vm-common.sh
+      VM_MEM: 10G
+    steps:
+      - uses: actions/checkout@v7
+      - name: QEMU и KVM
+        run: scripts/ci/prepare.sh
+      - name: Скачать систему с графикой
+        uses: actions/download-artifact@v8
+        with:
+          name: lfs-disk-graphics
+          path: vm
+          github-token: ${{ inputs.start == '4' && github.token || '' }}
+          run-id: ${{ inputs.start == '4' && inputs.from_run || github.run_id }}
+      - name: Скачать ключи SSH
+        uses: actions/download-artifact@v8
+        with:
+          name: vm-ssh
+          path: vm/ssh
+          github-token: ${{ inputs.start != 'lfs' && github.token || '' }}
+          run-id: ${{ inputs.start != 'lfs' && inputs.from_run || github.run_id }}
+      - name: Права на ключи
+        run: chmod 700 vm/ssh && chmod 600 vm/ssh/*_ed25519 && ls -l vm vm/ssh
+      - name: Git, Rust и Xfce
+        run: scripts/ci/desktop.sh
+      - name: Сжать систему с Xfce
+        run: |
+          mkdir -p lfs-disk
+          qemu-img convert -c -O qcow2 -o compression_type=zstd vm/lfs.qcow2 lfs-disk/lfs.qcow2
+          ls -lh lfs-disk
+      - name: Выложить систему с Xfce
+        uses: actions/upload-artifact@v7
+        with:
+          name: lfs-disk-xfce
+          path: lfs-disk
+          compression-level: 0
+          retention-days: 7
+      - name: Сохранить журналы
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-desktop
           path: blfs/logs
           if-no-files-found: ignore
           retention-days: 30

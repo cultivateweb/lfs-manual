@@ -401,14 +401,21 @@ OWN_MD5 = {
     'libcdio-paranoia-10.2+2.0.2.tar.bz2': '02af739e2f0c33cb4fd9480bab690548',
 }
 # Files gone from the address their page gives: xscreensaver's site keeps only its newest version,
-# and libaio's file is gone from releases.pagure.org (both 404 on 2026-11-29). The book, "Getting the Source Packages": the BLFS package servers (its
-# download page lists ftp.osuosl.org/pub/blfs) "have all the sources of the exact versions of the
-# packages used in BLFS. If you can't find the BLFS package you need at the listed addresses, get it
-# from these sites." The MD5 sum checked is still the book's.
+# and libaio's file is gone from releases.pagure.org (both 404 on 2026-11-29). The book, "Getting
+# the Source Packages": the BLFS package servers (its download page lists ftp.osuosl.org/pub/blfs)
+# "have all the sources of the exact versions of the packages used in BLFS. If you can't find the
+# BLFS package you need at the listed addresses, get it from these sites." The MD5 sum checked is
+# still the book's.
 MOVED = {
     'xscreensaver-6.15.tar.gz': 'https://ftp.osuosl.org/pub/blfs/conglomeration/xscreensaver/xscreensaver-6.15.tar.gz',
     'libaio-0.3.113.tar.gz': 'https://ftp.osuosl.org/pub/blfs/conglomeration/libaio/libaio-0.3.113.tar.gz',
 }
+# The same server, for any file that cannot be got at the address on its page now and then: a
+# server that does not answer, or answers with a page of its own instead of the file (on 2026-11-30
+# invisible-mirror.net sent GitHub's machine 7 KB instead of xterm and luit). The book asks to try
+# the developer's site first ("Please try there first"): the sources step does, and takes the file
+# from here only if that fails. Here the files of BLFS 13.1 lie in folders by their first letter.
+MIRROR = 'https://ftp.osuosl.org/pub/blfs/13.1'
 # The page "TTF and OTF fonts" installs "the Dejavu fonts" as its example, and xterm needs "a
 # monospace TTF or OTF font such as Dejavu fonts". The book links to their download folder only:
 # this is the newest release there; its MD5 sum was computed from the official file on 2026-11-29.
@@ -839,17 +846,33 @@ def sources_step(n, where, dls):
 # wget it got in stage 1, and checks each file against the MD5 sum the book gives on its page.'''
         path = SRC
     add('sources', where, None, f'''{intro}
+# A file that does not come from the address on its page, or comes with another MD5 sum, is taken
+# from the BLFS package server, as the book says (MIRROR in gen_blfs.py). A file already here is
+# kept only if its MD5 sum is right.
 {moved}mkdir -pv {path}
 cd {path}
 cat > md5sums.stage{n} << "EOF"
 {lines}
 EOF
+mirror={MIRROR}
+missing=
 while read -r md5 file url; do
-  if [ ! -e "$file" ]; then
-    wget -nv -O "$file.part" "$url"
-    mv -v "$file.part" "$file"
-  fi
+  if [ -e "$file" ] && echo "$md5  $file" | md5sum -c --status; then continue; fi
+  first=${{file:0:1}}
+  for from in "$url" "$mirror/${{first,,}}/$file"; do
+    rm -f "$file.part"
+    if wget -nv -O "$file.part" "$from" && echo "$md5  $file.part" | md5sum -c --status; then
+      mv -v "$file.part" "$file"
+      continue 2
+    fi
+    size=$(stat -c %s "$file.part" 2>/dev/null || echo 0)
+    title=$(grep -aom1 '<title>[^<]*' "$file.part" 2>/dev/null | cut -c8- || true)
+    echo "not the file the book means: $from ($size bytes${{title:+, a page titled \\"$title\\"}})"
+  done
+  rm -f "$file.part" "$file"
+  missing="$missing $file"
 done < md5sums.stage{n}
+[ -z "$missing" ] || {{ echo "could not get:$missing"; exit 1; }}
 cut -d' ' -f1-3 md5sums.stage{n} | md5sum -c
 ''')
 
