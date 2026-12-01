@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boots the finished LFS disk with no window and checks it through the serial port.
 
-Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x | --xfce | --volman]
+Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x | --xfce | --volman | --gnome]
   --blfs  also check what BLFS stage 1 added: certificates, https downloads, sudo, and SSH
           logins from this laptop. The serial log then goes to blfs/logs/boot-serial.log.
   --fw    the same, and also the firewall of BLFS stage 2: a test server inside the system must
@@ -22,6 +22,13 @@ Usage: python3 -I scripts/lfs-boot-test.py [--blfs | --fw | --x | --xfce | --vol
           and "Browse removable media when inserted": the stick must be mounted by it and opened in
           Thunar. The picture goes to blfs/logs/screen-volman.png, the serial log to
           blfs/logs/boot-serial-stage6.log.
+  --gnome the checks of --fw, and also BLFS stages 7 and 8, GNOME: NetworkManager runs the network,
+          the new kernel's options, GDM shows its login screen. User lfs logs in there, as a
+          person would, and GNOME starts on Wayland; in it the terminal gnome-terminal answers what
+          is typed, and the file manager Nautilus opens. The pictures go to
+          blfs/logs/screen-gdm.png and blfs/logs/screen-gnome.png, the serial log to
+          blfs/logs/boot-serial-stage8.log. The tests --x, --xfce and --volman type on the text
+          login of tty1: from stage 8 on GDM has the screen, so they stop it first.
 Prints what the system answers. Exit code 0 means every required check passed.
 """
 import atexit
@@ -42,10 +49,11 @@ for path in (SERIAL, MONITOR):
     if os.path.exists(path):
         os.unlink(path)
 
+GNOME = '--gnome' in sys.argv[1:]
 VOLMAN = '--volman' in sys.argv[1:]
 XFCE = '--xfce' in sys.argv[1:] or VOLMAN
 X = '--x' in sys.argv[1:] or XFCE
-FW = '--fw' in sys.argv[1:] or X
+FW = '--fw' in sys.argv[1:] or X or GNOME
 BLFS = '--blfs' in sys.argv[1:] or FW
 SSH_PORT = 2261  # the same as LFS_SSH_PORT in vm-common.sh
 FW_PORT = 2262   # this laptop's port that leads to port 8000 inside, where the firewall lets nothing in
@@ -60,9 +68,10 @@ qemu = subprocess.Popen([
     '-serial', f'unix:{SERIAL},server,nowait',
     '-monitor', f'unix:{MONITOR},server,nowait',
     # for the graphics test, the same mouse as in scripts/run-lfs.sh: a USB tablet
-] + (['-device', 'qemu-xhci', '-device', 'usb-tablet'] if X else []))
+] + (['-device', 'qemu-xhci', '-device', 'usb-tablet'] if X or GNOME else []))
 
-log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage6.log') if VOLMAN else \
+log_path = os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage8.log') if GNOME else \
+    os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage6.log') if VOLMAN else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage5.log') if XFCE else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage3.log') if X else \
     os.path.join(ROOT, 'blfs', 'logs', 'boot-serial-stage2.log') if FW else \
@@ -84,6 +93,14 @@ buf = ''
 # They are not text, so they are dropped before matching. A sequence cut in two by recv()
 # stays in buf until its end arrives.
 ESCAPES = re.compile(r'\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[78=>]')
+# The serial port is the kernel's console too, and a kernel message can land anywhere: first in an
+# answer (on GitHub on 2026-11-30, "clocksource: Watchdog remote CPU 3 read timed out" in the
+# answer of "certificates"), and even in the middle of a line, between the two characters that end
+# an OSC 3008 mark (2026-12-01, the prompt came as "\LFSTEST# "). Such a message starts with the
+# time since boot in brackets and ends its line. It is taken out of buf first, before the control
+# sequences, and run() shows the ones that came during its command apart.
+KERNEL_MESSAGE = re.compile(r'\[ *\d+\.\d+\] [^\n]*\n')
+kernel_messages = []
 
 
 def pump():
@@ -96,7 +113,9 @@ def pump():
         text = data.decode('utf-8', 'replace').replace('\r', '')
         boot_log.write(text)
         boot_log.flush()
-        buf = ESCAPES.sub('', buf + text)
+        buf += text
+        kernel_messages.extend(m.group().strip() for m in KERNEL_MESSAGE.finditer(buf))
+        buf = ESCAPES.sub('', KERNEL_MESSAGE.sub('', buf))
 
 
 def expect(pattern, timeout):
@@ -189,18 +208,16 @@ expect('\n' + re.escape(PROMPT) + r'\s*$', 30)
 def run(command, timeout=60):
     global buf
     buf = ''
+    kernel_messages.clear()
     send(command)
     out = expect('\n' + re.escape(PROMPT), timeout)
     # drop the echoed command
     out = out.split('\n', 1)[1] if '\n' in out else ''
-    # The serial port is the kernel's console too: a kernel message can land in the middle of an
-    # answer (on GitHub on 2026-11-30, "clocksource: Watchdog remote CPU 3 read timed out" came
-    # first in the answer of "certificates"). Such a line starts with the time since boot in
-    # brackets; it is shown apart and not taken as the answer.
-    kernel = re.findall(r'(?m)^\[ *\d+\.\d+\] .*$', out)
-    for line in kernel:
-        print(f'      kernel message: {line.strip()}')
-    return re.sub(r'(?m)^\[ *\d+\.\d+\] .*(\n|$)', '', out)
+    # The kernel's messages are not in the answer (pump): they are shown apart.
+    for line in kernel_messages:
+        print(f'      kernel message: {line}')
+    kernel_messages.clear()
+    return out
 
 
 CHECKS = [
@@ -270,6 +287,14 @@ def check(name, command, want):
     print(f'[{"OK " if ok else "BAD"}] {name}: {result}')
     if not ok:
         failed.append(name)
+
+
+def free_tty1():
+    """From stage 8 on GDM has the screen, and the older tests type on the text login of tty1. GDM's
+    unit "Conflicts=getty@tty1.service": that login does not come back by itself when GDM stops."""
+    if run('systemctl is-active gdm; true').strip() == 'active':
+        print('GDM has the screen: it is stopped for this test, the text login of tty1 started instead')
+        run('systemctl stop gdm && systemctl start getty@tty1 && chvt 1; sleep 3; true', 120)
 
 
 failed = []
@@ -455,6 +480,79 @@ VOLMAN_AFTER = [
     ('the user unmounts it', XFCE_BUS + ' gio mount -u "$(findmnt -n -o TARGET -S LABEL=LFSTEST)"; sleep 2; '
                              'findmnt -S LABEL=LFSTEST || echo unmounted', r'unmounted'),
 ]
+# BLFS stages 7 and 8, GNOME. Before the login: the network, the kernel and the services of stage 7.
+GNOME_CHECKS = [
+    # NetworkManager took the network over from systemd-networkd at the boot after stage 7
+    ('NetworkManager has the network', 'nmcli -t -f TYPE,STATE,DEVICE device | grep ^ethernet',
+     r'(?m)^ethernet:connected:en\S+'),
+    ('waiting for the network at boot', 'systemctl is-enabled NetworkManager-wait-online '
+                                        'systemd-networkd-wait-online | tr "\\n" " "; echo', r'(?m)^enabled disabled'),
+    # the kernel of stage 7
+    # The kernel says so when it starts. The file /sys/kernel/security/lsm is not there: no page asks
+    # for the file system securityfs (SECURITYFS).
+    ('Landlock in the kernel (page Localsearch)', 'journalctl -k -b --no-pager | grep -o "landlock: Up and running"',
+     r'landlock: Up and running'),
+    ('mouse in the text console (page GPM)', 'systemctl is-active gpm', r'^active'),
+    ('power profiles (page power-profiles-daemon)', 'powerprofilesctl get', r'(?m)^(balanced|performance|power-saver)$'),
+    ('printing (page Cups)', 'lpstat -r', r'scheduler is running'),
+    ('GNOME Shell', 'gnome-shell --version', r'GNOME Shell 50\.4'),
+    ('GDM', 'systemctl is-active gdm', r'^active'),
+]
+# GDM 50 shows its login screen as a user it makes when needed: gdm-greeter, gdm-greeter-2 and so on.
+GREETER_UP = 'ps -eo user:40=,comm= | grep -Eq "^gdm-greeter(-[0-9]+)? +gnome-shell$" && echo yes; true'
+GREETER = ('the login screen of GDM', 'loginctl list-sessions --no-legend', r'gdm-greeter\S*\s+seat0')
+LFS_SHELL_UP = 'pgrep -u lfs -x gnome-shell >/dev/null && echo yes; true'
+# Runs a command as user lfs in the session GDM started: with its bus and its Wayland display.
+GNOME_ENV = ('sudo -u lfs env XDG_RUNTIME_DIR=/run/user/$(id -u lfs) WAYLAND_DISPLAY=wayland-0 '
+             'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u lfs)/bus')
+OVERVIEW = (GNOME_ENV + ' gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell '
+            '--method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive; true')
+GNOME_RUNNING = [
+    ('session of user lfs on Wayland', "for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do "
+                                       "loginctl show-session $s -p Name -p Type | sort | tr '\\n' ' '; echo; done",
+     r'(?m)^Name=lfs Type=wayland'),
+    # The desktop is seen in the environment of the shell itself. logind's field Desktop stays empty:
+    # GDM 50 sets XDG_SESSION_DESKTOP when it starts the session's program (gdm-session.c,
+    # set_up_session_environment), after the PAM session, and with it logind's record, is open.
+    ('GNOME in that session', "tr '\\0' '\\n' < /proc/$(pgrep -u lfs -x gnome-shell | head -1)/environ | "
+                              "grep -E '^XDG_(CURRENT_DESKTOP|SESSION_DESKTOP|SESSION_TYPE)=' | sort",
+     r'(?s)XDG_CURRENT_DESKTOP=GNOME\n.*XDG_SESSION_TYPE=wayland'),
+    # A process name is cut to 15 characters, so gnome-session is looked for in the whole command line.
+    ('programs of GNOME', 'for p in gnome-shell gsd-power gsd-media-keys; do pgrep -u lfs -x $p >/dev/null && '
+                          'echo "$p: runs" || echo "$p: NOT RUNNING"; done; pgrep -u lfs -f gnome-session >/dev/null '
+                          '&& echo "gnome-session: runs" || echo "gnome-session: NOT RUNNING"',
+     r'(?s)\A(?!.*NOT RUNNING).*gnome-session: runs'),
+]
+# Typed on the screen: in the search of the overview, then in the terminal window. The word "terminal"
+# alone finds the terminals of Xfce, VTE and XTerm too; "gnome" is only in GNOME's, in its command
+# gnome-terminal.
+TERMINAL_SEARCH = 'gnome terminal'
+TERMINAL_TYPED = 'echo $((6*7)) > /tmp/typed-in-gnome-terminal\n'
+GNOME_TERMINAL = [
+    ('the terminal opens', 'for i in $(seq 20); do pgrep -u lfs -f gnome-terminal-server >/dev/null && break; sleep 2; '
+                           'done; sleep 5; pgrep -u lfs -f gnome-terminal-server >/dev/null && echo runs', r'runs'),
+]
+GNOME_TYPED = [
+    ('the terminal answers what is typed', 'sleep 2; cat /tmp/typed-in-gnome-terminal', r'(?m)^42$'),
+    ('Nautilus opens', GNOME_ENV + " sh -c 'setsid -f nautilus --new-window >/dev/null 2>&1; sleep 10; "
+                                   "pgrep -u lfs -x nautilus >/dev/null && echo runs'", r'runs'),
+]
+GNOME_LOGOUT = ('GNOME stops when the user logs out',
+                GNOME_ENV + ' gnome-session-quit --logout --no-prompt; for i in $(seq 40); do pgrep -u lfs -x '
+                            'gnome-shell >/dev/null || break; sleep 1; done; pgrep -u lfs -x gnome-shell || echo stopped',
+                r'stopped')
+
+
+def wait_until(command, seconds):
+    """Runs the command every 3 seconds until it says "yes", but not longer than the seconds given."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if run(command).strip().endswith('yes'):
+            return
+        time.sleep(3)
+    print(f'      waited {seconds}s, in vain: {command}')
+
+
 if VOLMAN:
     content = RUN + '/stick'
     subprocess.run(['rm', '-rf', content, STICK], check=True)
@@ -465,6 +563,7 @@ if VOLMAN:
 if XFCE:
     for name, command, want in X_CHECKS + GIT_CHECKS + XFCE_CHECKS + (VOLMAN_CHECKS if VOLMAN else []):
         check(name, command, want)
+    free_tty1()
     type_on_screen('lfs\n')
     time.sleep(2)
     type_on_screen('lfs\n')
@@ -499,6 +598,7 @@ if XFCE:
 elif X:
     for name, command, want in X_CHECKS:
         check(name, command, want)
+    free_tty1()
     type_on_screen('lfs\n')
     time.sleep(2)
     type_on_screen('lfs\n')
@@ -515,6 +615,46 @@ elif X:
     print('the screen with X:', picture)
     # "running exit from this terminal will exit the X Window session"
     check('X stops', "pkill -u lfs -f 'xterm.*-name login'; sleep 3; pgrep -x 'X|Xorg' || echo stopped", r'stopped')
+elif GNOME:
+    for name, command, want in GNOME_CHECKS:
+        check(name, command, want)
+    wait_until(GREETER_UP, 180)
+    check(*GREETER)
+    time.sleep(10)  # let the login screen draw itself
+    picture = os.path.join(ROOT, 'blfs', 'logs', 'screen-gdm.png')
+    monitor(f'screendump {picture} -f png')
+    print('the login screen of GDM:', picture)
+    # The login screen lists the users, and the first one has the keyboard: Enter chooses it, then
+    # its password.
+    type_on_screen('\n')
+    time.sleep(3)
+    type_on_screen('lfs\n')
+    wait_until(LFS_SHELL_UP, 180)
+    time.sleep(15)  # let GNOME start its programs
+    for name, command, want in GNOME_RUNNING:
+        check(name, command, want)
+    # GNOME starts with the overview of windows and programs open, and what is typed there goes to
+    # its search. If it is closed, the Super key opens it, as a person would.
+    overview = run(OVERVIEW).strip()
+    print(f'      the overview is open: {overview}')
+    if 'true' not in overview:
+        monitor('sendkey meta_l')
+        time.sleep(3)
+    type_on_screen(TERMINAL_SEARCH)
+    time.sleep(3)
+    type_on_screen('\n')
+    for name, command, want in GNOME_TERMINAL:
+        check(name, command, want)
+    run('rm -f /tmp/typed-in-gnome-terminal')
+    type_on_screen(TERMINAL_TYPED)
+    for name, command, want in GNOME_TYPED:
+        check(name, command, want)
+    picture = os.path.join(ROOT, 'blfs', 'logs', 'screen-gnome.png')
+    monitor(f'screendump {picture} -f png')
+    print('the screen with GNOME:', picture)
+    check(*GNOME_LOGOUT)
+    wait_until(GREETER_UP, 120)
+    check('the login screen comes back', *GREETER[1:])
 
 monitor(f'screendump {RUN}/screen-after-login.png -f png')
 print('screens:', f'{RUN}/screen.png', f'{RUN}/screen-after-login.png')
