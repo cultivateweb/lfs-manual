@@ -1046,6 +1046,16 @@ WAIVED = {
                                   'and GNOME is built in stage 8',
     ('libportal', 'xdg-desktop-portal-lxqt'): 'the book: "(if running a LXQt desktop environment)"; this one is GNOME',
 }
+# The pages' "Command Explanations" give switches for when a package is missing: "Use this parameter if
+# Qt-6.11.2 is not installed" (poppler), "Omit this command if you've not installed libssh2" (rust).
+# check_switches finds every one whose package is not built and stops, unless the commands follow it
+# (a switch added or removed in CHANGE) or the reason for not following it is here.
+SWITCH_NOT_FOLLOWED = {
+    ('libvpx', '--target=generic-gnu'): 'the book: "without nasm and yasm installed"; NASM is built (stage 5), '
+                                        'and the page takes either one (WAIVED)',
+    ('gcr', '-D gtk_doc=true'): 'a slip of the book: these words are about -D gtk_doc=false, which its commands have '
+                                '(the page Gcr-4 says the same of -D gtk_doc=false); see МОЛЧАНИЕ-КНИГИ.md',
+}
 # Kernel options to check besides the ones a page lists. The iptables page: "The above options
 # are enough for running Creating a Personal Firewall With iptables below": they switch on, by
 # default, the filter table and the conntrack match that the firewall script uses. Proved here
@@ -1183,6 +1193,88 @@ def check_deps(pages, earlier):
                 problems.append(f'{sid}: {kind} dependency {dep} is not built before it')
     if problems:
         sys.exit('\n'.join(problems))
+
+
+# What the book says in "Command Explanations", sentence by sentence (a dot inside a version number does
+# not end one): a switch to add, "Use this switch if you haven't installed GTK-4.22.4", "This switch
+# allows building libblockdev without libnvme-1.16.2 installed"; a switch or command to leave out,
+# "Remove if you don't have Vala-0.56.19 installed"; and the words that say a package is missing.
+SENTENCE_END = re.compile(r'\.(?:\s+|$)')
+TO_ADD = re.compile(r"\b(?:use|add|pass) (?:this|these|the) (?:switch|option|parameter|flag)e?s?\b.*?\bif\b(.*)"
+                    r"|\ballow(?:s|ing)?(?: to)? build(?:ing)?\b(.*\bwithout\b.*\binstalled\b.*)", re.I)
+TO_LEAVE_OUT = re.compile(r"\b(?:remove|omit|drop|delete)\b.*?\bif\b(.*)", re.I)
+IS_MISSING = re.compile(r"\bnot (?:yet )?installed\b|n't installed\b|\b(?:do not|don't) have\b|\bwithout\b|"
+                        r"\b(?:do not|don't) want\b|\bnot available\b", re.I)
+NEVER_WANTED = re.compile(r"\b(?:do not|don't) (?:want|plan) to install\b", re.I)
+
+
+def page_names():
+    """How a text may name each package page: with its version, "GTK-4.22.4" (the title, as links print
+    it), "GTK-4", "GTK4"; and the bare name, "boost", if no other page has it (GTK 3 and GTK 4 do). Not
+    as the start of a longer name: "GTK-Doc"."""
+    split = {sid: re.match(r'(.+?)-(\d+)\b', s['title']) for sid, s in by_id.items() if s.get('downloads')}
+    owners = {}
+    for sid, m in split.items():
+        owners.setdefault((m[1] if m else by_id[sid]['title']).lower(), []).append(sid)
+    full, bare = {}, {}
+    for sid, m in split.items():
+        title = by_id[sid]['title']
+        variants = [title] + ([f'{m[1]}-{m[2]}', f'{m[1]}{m[2]}'] if m else [])
+        full[sid] = re.compile(r'(?<![\w-])(?:' + '|'.join(map(re.escape, variants)) + r')(?!\w|-[A-Za-z])', re.I)
+        if m and len(owners[m[1].lower()]) == 1:
+            bare[sid] = re.compile(r'(?<![\w-])' + re.escape(m[1]) + r'(?!\w|-[A-Za-z])', re.I)
+    return full, bare
+
+
+def check_switches(pages, earlier):
+    """Every switch the book gives for a missing package is followed: the ones to add are in the
+    step's commands, the ones to leave out are not. A package is missing if it is not built before the
+    page; "if you don't want to install GeoClue-2.8.2", if no stage builds it."""
+    anywhere = {sid for st in (STAGE1, STAGE2, STAGE3, STAGE4, STAGE5, STAGE6, STAGE7, STAGE8) for sid, _ in st}
+    full, bare = page_names()
+    problems, followed, before = [], set(), set(earlier)
+    for name, _, _ in plan:
+        sid = name.split('-', 1)[1]
+        if sid not in dict(pages):
+            continue
+        text = open(os.path.join(out, 'steps', name + '.sh'), encoding='utf-8').read()
+        live = re.sub(r'\s+', '', '\n'.join(l for l in text.splitlines() if not l.lstrip().startswith('#')))
+        deps = [d for kind in by_id[sid].get('deps', {}).values() for d in kind['ids']]
+        for e in by_id[sid].get('explanations', []):
+            # a bare name, such as "boost", only for the page's dependencies and the pages the paragraph
+            # links to: as a page of its own, "build" (pypa-build) would be any "build" in the text
+            pattern = {d: [full[d]] + ([bare[d]] if d in bare and d in deps + e['links'] else []) for d in full}
+            for sentence in SENTENCE_END.split(e['text']):
+                for switch in e['switches']:
+                    m = (TO_ADD if switch['kind'] == 'option' else TO_LEAVE_OUT).search(sentence)
+                    # a note in parentheses is not the condition: "if you have not installed boost (the
+                    # Splash backend for Qt6 recommends boost)"
+                    cond = m and re.sub(r'\([^()]*\)', '', next(g for g in m.groups() if g is not None))
+                    if not cond or not IS_MISSING.search(cond):
+                        continue
+                    gone = [d for d, ps in pattern.items() if d != sid and any(p.search(cond) for p in ps) and
+                            d not in (anywhere if NEVER_WANTED.search(cond) else before)]
+                    if not gone:
+                        continue
+                    # "-D ENABLE_QT6=OFF", "--without-btrfs --without-mdraid": each switch, a short one with its value
+                    units = re.findall(r'-[A-Za-z]\s+\S+|\S+', switch['text']) if switch['kind'] == 'option' \
+                        else [switch['text']]
+                    has = [re.sub(r'\s+', '', u) in live for u in units]
+                    if (all(has) if switch['kind'] == 'option' else not any(has)):
+                        continue
+                    key = (sid, switch['text'])
+                    if key in SWITCH_NOT_FOLLOWED:
+                        followed.add(key)
+                        continue
+                    todo = 'add' if switch['kind'] == 'option' else 'leave out'
+                    problems.append(f'{name}: the book says to {todo} "{switch["text"]}" ("{sentence.strip()}"), '
+                                    f'and {", ".join(gone)} is not built before it: follow it in CHANGE, or put '
+                                    f'the reason not to in SWITCH_NOT_FOLLOWED')
+        before.add(sid)
+    for key in SWITCH_NOT_FOLLOWED:
+        if key[0] in dict(pages) and key not in followed:
+            problems.append(f'SWITCH_NOT_FOLLOWED: {key} is not needed any more')
+    return problems
 
 
 def main_download(sid):
@@ -1629,6 +1721,8 @@ for name, _, _ in plan:
     if re.search(r'^\s*(make( -k| -j\S+)* (check|test|tests)\b|ninja test)', live, re.M) and \
             name.split('-', 1)[1] not in TESTS_RUN:
         problems.append(f'{name}: test command left')
+STAGES = [STAGE1, STAGE2, STAGE3, STAGE4, STAGE5, STAGE6, STAGE7, STAGE8]
+problems += check_switches(STAGES[stage - 1], [sid for st in STAGES[:stage - 1] for sid, _ in st] + [PROFILE[0]])
 if problems:
     sys.exit('\n'.join(problems))
 print(len(plan), 'steps,', len(downloads), 'downloads')

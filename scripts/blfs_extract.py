@@ -10,7 +10,10 @@ For every section the JSON keeps:
   - dependencies: required / recommended / optional, as the ids of the pages they point to;
   - kernel options from the "Kernel Configuration" part, with the mark the book gives each;
   - every block the book asks to type (<pre class="userinput"> and <pre class="root">), in order,
-    with the part of the page it is in (installation, configuration, ...) and the text before it.
+    with the part of the page it is in (installation, configuration, ...) and the text before it;
+  - the paragraphs of "Command Explanations" that start with switches or commands: each of them
+    with its kind in the book's markup ("parameter" and "command" are in the book's commands,
+    "option" is for the reader to add), the text after them, and the pages that text links to.
 """
 import html
 import json
@@ -162,6 +165,31 @@ def deps(pkg_html, page_of):
     return out
 
 
+# The switches a paragraph of "Command Explanations" starts with, as the book marks them up:
+# <em class="parameter"><code>-D docs=false</code></em> is in the book's commands, <code class="option">
+# -D ENABLE_QT6=OFF</code> is for the reader to add, <span class="command"><strong>export ...</strong>
+# </span> is a command of the page. Several may come in a row: "--without-lvm --without-lvm_dbus".
+LEAD = re.compile(r'[\s,]*(?:(?:and|or)\s+)?(?:'
+                  r'<em class=\s*"parameter">\s*<code[^>]*>(?P<parameter>.*?)</code>\s*</em>|'
+                  r'<code class=\s*"option">(?P<option>.*?)</code>|'
+                  r'<span class=\s*"command">\s*<strong>(?P<command>.*?)</strong>\s*</span>)', re.S)
+
+
+def explanations(part, page_of):
+    """The paragraphs of a "Command Explanations" part that start with switches or commands."""
+    out = []
+    for p in re.finditer(r'<p>(.*?)</p>', part, re.S):
+        rest, switches = p[1], []
+        while m := LEAD.match(rest):
+            kind = m.lastgroup
+            switches.append({'kind': kind, 'text': text_of(m[kind])})
+            rest = rest[m.end():]
+        if switches:
+            out.append({'switches': switches, 'text': text_of(rest).lstrip(':').strip(),
+                        'links': [page_of.get(a, a) for a in re.findall(r'href=\s*"#([^"]+)"', rest)]})
+    return out
+
+
 def kernel_config(body):
     """Kernel options from the page's "Kernel Configuration" part, in page order, each with the
     book's mark: [*] built in, <*/M> built in or a module, < /*/M> and [ /*] up to you, [ ] off,
@@ -251,11 +279,18 @@ def main():
         kernel = kernel_config(body)
         if kernel:
             sec['kernel'] = kernel
+        expl = []
+        for i, (pos, name) in enumerate(parts):
+            if name == 'commands':
+                expl += explanations(body[pos:parts[i + 1][0] if i + 1 < len(parts) else len(body)], page_of)
+        if expl:
+            sec['explanations'] = expl
         if blocks or pkg_html:
             sections.append(sec)
     json.dump(sections, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(len(heads), 'headings,', len(sections), 'kept,',
           sum(1 for s in sections if s.get('downloads')), 'with downloads,',
-          sum(len(s['blocks']) for s in sections), 'blocks')
+          sum(len(s['blocks']) for s in sections), 'blocks,',
+          sum(len(s.get('explanations', [])) for s in sections), 'explanations of switches')
 
 main()
