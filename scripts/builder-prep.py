@@ -61,6 +61,8 @@ def pump():
         log.write(text)
         log.flush()
         buf = ESCAPES.sub('', buf + text)
+    else:
+        time.sleep(0.1)  # the port is closed: QEMU is exiting
 
 
 def expect(pattern, timeout):
@@ -123,11 +125,16 @@ run("[ -e /swapfile ] || { fallocate -l 8G /swapfile && chmod 600 /swapfile && m
     "echo '/swapfile none swap sw 0 0' >> /etc/fstab; }; grep -x '/swapfile none swap sw 0 0' /etc/fstab")
 run('sync')
 send('poweroff')
-try:
-    qemu.wait(timeout=300)
-except subprocess.TimeoutExpired:
+# Keep reading the serial port while the system shuts down. If nobody reads it, the port's buffer
+# fills up and the kernel waits on every character it prints there (README, «Сбои»).
+stop = time.time()
+while qemu.poll() is None and time.time() - stop < 300:
+    pump()
+if qemu.poll() is None:
     # README, «Сбои»: now and then the shutdown hangs; the data is on the disk after sync.
     print('the machine did not power off in 5 minutes: stopping it')
     qemu.kill()
     qemu.wait()
+else:
+    print(f'clean power-off after {time.time() - stop:.0f}s')
 print(f'the builder is ready, {time.time() - start:.0f}s')
