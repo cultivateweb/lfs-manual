@@ -22,6 +22,12 @@ if [ "$BUILDER" = lfs ]; then
   echo started
   exit 0
 fi
-if vm_ssh "tmux has-session -t $BUILD 2>/dev/null"; then echo 'build is already running'; exit 0; fi
+if vm_ssh "tmux has-session -t $BUILD 2>/dev/null"; then
+  # The session stays after the driver ends, asleep, with its last words on the screen. If the driver
+  # has ended (it leaves FAILED, FINISHED or STOPPED among its logs), a new session starts it again.
+  vm_ssh "for f in FAILED FINISHED STOPPED; do [ -e $BUILD_REMOTE/logs/\$f ] && exit 0; done; exit 1" ||
+    { echo 'build is already running'; exit 0; }
+  vm_ssh "tmux kill-session -t $BUILD"
+fi
 vm_ssh "tmux new-session -d -s $BUILD 'bash $BUILD_REMOTE/driver.sh; echo; echo driver finished, exit \$?; tail -5 $BUILD_REMOTE/logs/progress.log; sleep 100000'"
 echo started

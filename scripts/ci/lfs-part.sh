@@ -8,6 +8,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/vm-common.sh
+source scripts/ci/common.sh
 STOP_AFTER_MIN=${STOP_AFTER_MIN:-240}
 # The longest step (Glibc with its tests) takes about an hour here, so wait up to 70 more minutes.
 HARD_STOP_MIN=${HARD_STOP_MIN:-$(( STOP_AFTER_MIN + 70 < 310 ? STOP_AFTER_MIN + 70 : 310 ))}
@@ -23,7 +24,7 @@ scripts/build-push.sh
 scripts/build-start.sh
 set +e
 
-asked=no misses=0 polls=0 state=
+asked=no misses=0 polls=0 state= again=' '
 while [ -z "$state" ]; do
   sleep 60
   polls=$((polls + 1))
@@ -34,7 +35,17 @@ while [ -z "$state" ]; do
   fi
   misses=0
   case "$r" in
-    *FAILED*) state=failed; break ;;
+    *FAILED*)
+      # a step that fails for the first time runs once more (retry_step, scripts/ci/common.sh)
+      step=$(vm_ssh 'cat /opt/lfs-build/logs/FAILED')
+      if [ -n "$step" ] && [[ "$again" != *" $step "* ]]; then
+        again+="$step "
+        retry_step "$step"
+        # the driver clears STOP when it starts: ask again, if it was asked
+        [ $asked = no ] || vm_ssh 'touch /opt/lfs-build/STOP'
+        continue
+      fi
+      state=failed; break ;;
     *FINISHED*) state=finished; break ;;
     *STOPPED*) state=stopped; break ;;
   esac
