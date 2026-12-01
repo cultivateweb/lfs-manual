@@ -949,6 +949,11 @@ CHANGE = {
                        'dependency GTK-4.22.4"'),
     ('vte', 0): ('--buildtype=release ..', '--buildtype=release -D gtk4=false ..',
                  'adds -D gtk4=false; the book: "Add this switch if you do not want to build the GTK-4 version of VTE"'),
+    # Qt 6 is not built (WAIVED): the switch the page gives for that. Without it CMake stops:
+    # "Could not find the 6.4 version of Qt6Core".
+    ('poppler', 0): ('      -D ENABLE_QT5=OFF             \\\n',
+                     '      -D ENABLE_QT5=OFF             \\\n      -D ENABLE_QT6=OFF             \\\n',
+                     'adds -D ENABLE_QT6=OFF; the book: "Use this parameter if Qt-6.11.2 is not installed"'),
 }
 # Mesa again in stage 6 (AGAIN): the choices of stage 3, but now with one Vulkan driver. The page:
 # "You should probably add the swrast option as a backup driver unless you don't need Vulkan at all".
